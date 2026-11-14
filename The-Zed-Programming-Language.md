@@ -1,0 +1,1 @@
+Getting started: see [Motivations and Design Philosophy Behind Zed](https://github.com/zedlanguage/zed/wiki/Motivations-and-Design-Philosophy-Behind-Zed).

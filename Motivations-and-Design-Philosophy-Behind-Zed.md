@@ -1,4 +1,4 @@
-*This page combines and updates two older articles: "The Flow Manifesto" (2010) and "Solving the Multicore Dilemma" (2012). The language was called Flow when those were written; it was renamed Zed in 2012. The reasoning below is the reasoning of those two articles, brought up to date with the current design, and with the places where the original articles were wrong corrected.*
+*This page combines and updates two older articles: ["The Flow Manifesto" (2010)](https://web.archive.org/web/20110428005129/http://www.flowlang.net/p/flow-manifesto.html) and ["Solving the Multicore Dilemma" (2012)](https://web.archive.org/web/20120516234121/http://www.flowlang.net/p/solving-multicore-dilemma.html). The language was called Flow when those were written; it was renamed Zed in 2012 (when the [zedlang.org](https://zedlang.org) domain was registered). The article below  merges those two articles and brings them up to date with the current design of Zed at the end of 2026.*
 
 > "Finding: There is no known alternative for sustaining growth in computing performance; however, no compelling programming paradigms for general parallel systems have yet emerged." (p.81)
 >
@@ -458,11 +458,6 @@ Zed requires the data dependency graph of a program to be determinable directly 
 
 None of these are separate features. Parallelism, memory management, determinism, incremental execution, provenance and the absence of races and deadlocks are one object -- the program's value-dependency graph -- read in different ways.
 
-In 2010 there were 12 cores on a chip, and the case for this was strong. Today there are 192, and it is overwhelming. The Zed programming paradigm can enable us to build the next generation of programming languages, which solve the multicore dilemma by making efficient and safe use of many cores with close to zero extra programmer effort.
-
-Hopefully this plays out as well in practice as in theory :-)
-
--- Luke Hutchison
 
 ## Related
 

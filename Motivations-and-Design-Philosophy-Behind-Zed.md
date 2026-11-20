@@ -8,11 +8,11 @@ The rest of the language rules out common programming mistakes at compile time, 
 - [Everything is a morphism](#everything-is-a-morphism) - Arrays, maps, sets, structs, blocks, functions, loops, streams and the program itself are all maps from keys to values, read and combined the same way.
 - [Failure is a value](#failure-is-a-value) - Every way an operation can fail is a named value in its result type that the program must handle or pass along, so Zed has no null and no exceptions.
 - [What the checker proves on every build](#what-the-checker-proves-on-every-build) - With no annotations, the checker proves failure handling, ranges, preconditions, collisions, ending, memory bounds and cost, and reports what it could not prove.
-- [Numbers that never overflow or round in silence](#numbers-that-never-overflow-or-round-in-silence) - Integers have no fixed width, the compiler chooses each integer's machine representation from its range, and no number is converted implicitly.
+- [Numbers that never overflow or silently round](#numbers-that-never-overflow-or-silently-round) - Integers have no fixed width, the compiler chooses each integer's machine representation from its range, and no number is converted implicitly.
 - [Error messages that show the fix](#error-messages-that-show-the-fix) - Each error names its cause, shows how it reached the site, and offers fixes written as code that the checker has accepted.
 - [Ports are the only outside world](#ports-are-the-only-outside-world) - Files, clocks, databases and other programs are reached only through ports, so everything else is pure and a test can replace any port.
 - [Incremental and live programs](#incremental-and-live-programs) - When an input or the source changes, only its dependents are recomputed, and every value can be traced back to the inputs that produced it.
-- [Remapping never merges values in silence](#remapping-never-merges-values-in-silence) - A change of keys that could put two values on the same key is a compile error unless the program keeps the key that tells them apart, drops the values, or says how to combine them.
+- [Remapping never silently merges values](#remapping-never-silently-merges-values) - A change of keys that could put two values on the same key is a compile error unless the program keeps the key that tells them apart, drops the values, or says how to combine them.
 - [Loops are values](#loops-are-values) - A loop describes one step, and the whole loop is a value holding its final state and its history.
 - [Cost is part of the type](#cost-is-part-of-the-type) - Where it can, the compiler derives each function's cost from the sizes of its inputs, and it checks any bound the program declares.
 - [Laws, invariants and proofs](#laws-invariants-and-proofs) - A program states properties for all inputs, and the checker proves them by a fixed sequence of methods, from evaluation to induction to a checked proof.
@@ -52,7 +52,7 @@ Most languages have many kinds of container, such as arrays, hash maps, sets, st
 | `[a, b, c]` | `int[0..<3] -> T` |
 | `{ "a" -> 1 }` | a map from the key `"a"` to `1` |
 | `{ "a", "b" }` | a set: the map from each element to itself |
-| `{ x = f(a); y = g(b); }` | a block: a map from the names `#x` and `#y` to their values |
+| `{ x = f(a); y = g(b); }` | a block: a map from the names `x` and `y` to their values |
 | `double(positional x) = x * 2` | a function: a map whose values are computed rather than stored |
 | `for i in D { … }` | a loop: a map from `D` to the values of each step |
 | a variable that changes | a map from the step number to the value at that step |
@@ -111,7 +111,7 @@ Zed is Turing-complete, so no checker can decide every property of every program
 - **Failures.** It computes the failures each expression can produce, so a failure that nothing handles is in the result type, and a `match` that misses a case is rejected with an example of an unhandled value.
 - **Ranges and indices.** It tracks the range of every integer and the length of every collection. It checks linear integer constraints and congruences between them. Deciding linear integer arithmetic in full takes exponential time in the worst case, so the checker splits the constraints into groups that share no variable and uses fast procedures that are each exact on the cases they cover: a complete method for a group of up to three variables, shortest paths for constraints of the form `±x ± y <= c`, and the Omega test run only while the constraints do not grow. It reports the rest as undecided. Where it proves an index in range or a divisor nonzero, `#outOfBounds` or `#divByZero` leaves the type.
 - **Preconditions.** From a demand on a result, it computes the widest set of inputs that meets the demand, and moves the demand to the callers. `@ensure` on a definition requires that every check in it be removed this way, never by a hidden run-time test.
-- **Collisions.** A change of keys that could put two values on one key is rejected unless the program says how to combine them (see [Remapping](#remapping-never-merges-values-in-silence)).
+- **Collisions.** A change of keys that could put two values on one key is rejected unless the program says how to combine them (see [Remapping](#remapping-never-silently-merges-values)).
 - **Ending and memory.** Every build gives each definition two verdicts: whether it ends, and whether its memory has a proved bound. Where a loop or recursion runs forever on some input, the warning prints that input.
 - **Cost.** It derives each function's cost from its input sizes where it can, and checks any bound the program declares (see [Cost](#cost-is-part-of-the-type)).
 - **Determinism.** It checks that writes to one port commute or are ordered, and that each parallel reduction has the laws it needs, so no output depends on scheduling.
@@ -132,7 +132,7 @@ ok = under50(10, 20);
 
 There are three builds. `zedc build` warns at each possible `#bug`, each value or recursion depth with no proved memory bound, each written trust (an `@assume`, a check turned off, a foreign assertion the manifest does not grant), each foreign library not run in isolation, each unproved `@equivalent` with no test inputs, and each definition or wait not proved to end. `zedc build --strict` rejects all of those except code not proved to end. `zedc build --total` rejects that too, including a wait with no timeout. A finite `@timeout` before `main` proves that the run stops, and the warning says so, but `--total` does not count it, since a run stopped by its deadline ends with no value. A claim the program makes, such as a law, an `@invariant` or an `@ensure`, must be proved in every build, as [Laws, invariants and proofs](#laws-invariants-and-proofs) describes.
 
-## Numbers that never overflow or round in silence
+## Numbers that never overflow or silently round
 
 In most languages, a fixed-width integer can overflow. A Zed `int` has no fixed width and cannot overflow. Its type carries the range of values it can hold, and the compiler chooses the machine representation from that range. For example, `int[0..=255] + int[0..=255]` has type `int[0..=510]`, so it is stored in 16 bits. Exact rationals (`rat`) have no size limit either.
 
@@ -207,7 +207,7 @@ past = run::frames[run::len - 1].doc else empty;   // the document one edit ago
 
 The source of a running program is one more input, and each saved edit arrives like any other input change. By default, the edited program is run again on the recorded inputs, and only what the edit changed is recomputed, so past results update too; output already written is compared, not written again. A long-running server that does not keep its old inputs can instead continue from its current state: a variable keeps its state unless its type changed with no migration given, and the run names each variable it restarted, dropped, added, migrated or renamed. Every value can be drawn in place. A drawn element leads to the source that produced it, a line of source leads to the elements it produced, and dragging an element on screen changes the literal in the source that set it.
 
-## Remapping never merges values in silence
+## Remapping never silently merges values
 
 Say `revenue` holds a value for each region, day and product (`sku`), and you want one total per region and day. Changing the keys of a collection can put two values on the same key, and dropping the `sku` key puts several values on each region and day. In many systems, the last write wins, or the program fails at run time with a duplicate-key error. In Zed, that is a compile error, unless the program keeps the key that tells the values apart, drops the values, or says how to combine them:
 

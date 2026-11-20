@@ -29,7 +29,7 @@ This page walks through the ideas that distinguish Zed, starting with the ones t
 - [Grammars](#grammars) - One grammar on a struct generates both its parser and its printer, with round-trip consistency checked statically.
 - [Symbolic math and differentiation](#symbolic-math-and-differentiation) - Functions can be inspected as formulas and simplified, differentiated, integrated, or turned into forward- and reverse-mode derivatives with kernel-checked rewrites.
 - [Targets](#targets) - One intermediate representation compiles to multicore CPUs, WebAssembly, GPUs, clusters, microcontrollers, and hardware synthesis, and splits client and server code along dependency edges.
-- [Methods are functions](#methods-are-functions) - Method syntax is shorthand for a function call, and a method that updates its receiver returns the receiver's next value.
+- [Methods are functions](#methods-are-functions) - Method syntax is shorthand for a function call, and a method that updates its receiver returns the receiver's next value, and a function of two parameters can be called infix.
 - [Intentional non-goals of Zed](#intentional-non-goals-of-zed) - Zed omits classes, operator overloading, dependent types, effect annotations, fixed lazy or strict evaluation, and user-facing categorical jargon.
 
 ## Solving the multicore dilemma
@@ -540,22 +540,20 @@ c', v = c.bump(3);   // c' is the next value of c, and v is the result
 // v = c*.bump(3);   // shorthand for the same call in place of the line above
 ```
 
-Parameters are passed by name unless declared `positional`, except that a function of one parameter accepts its argument either way, since there is nothing to swap.
+Parameters are passed by name unless declared `positional`, except that a function of one parameter accepts its argument either way, since there is nothing to swap. A plain-named function of two required parameters can also be written infix, which keeps the function's name visible in the source:
+
+```zed
+plus(a: Point, b: Vec) = Point(x: a.x + b.x, y: a.y + b.y);
+q = p ~plus~ v;   // the call plus(p, v)
+```
 
 ## Intentional non-goals of Zed
 
 A language is defined as much by what it leaves out as by what it includes. Zed leaves out these on purpose:
 
-- **Classes, inheritance, and object identity.** Structs, structural interfaces, and [methods that are functions](#methods-are-functions) take their place.
-- **Defining or overloading operators.** `+` and `*` mean the same thing everywhere. Instead, a plain-named function of two required parameters can be written infix, as `p ~plus~ v` for `plus(p, v)`, which keeps the function's name visible in the source:
-
-  ```zed
-  // (+)(a: Point, b: Vec) = Point(x: a.x + b.x, y: a.y + b.y);   // ✗ a program cannot define an operator
-  plus(a: Point, b: Vec) = Point(x: a.x + b.x, y: a.y + b.y);
-  q = p ~plus~ v;                                                  // the call plus(p, v)
-  ```
-
-- **Dependent types.** Domain refinements and checked laws cover most practical verification needs while keeping type checking decidable, and the checker derives what it needs, so you write a proof only where it cannot find one.
-- **Effect annotations.** Ports take their place.
-- **A fixed lazy or strict evaluation order.** The compiler picks the schedule from the dependency graph.
-- **Categorical abstractions in the surface language.** There are no user-defined monads or functor classes; as [Algebra under the syntax](#algebra-under-the-syntax) explains, that math stays inside the compiler.
+- **Classes, inheritance, and object identity.**
+- **Operators defined or overloaded by programs**, so that `+` and `*` mean the same thing in every program.
+- **Dependent types**, so that type checking stays decidable.
+- **Effect annotations.**
+- **A fixed lazy or strict evaluation order.**
+- **Categorical abstractions in the surface language**, such as user-defined monads and functor classes. As [Algebra under the syntax](#algebra-under-the-syntax) explains, that math stays inside the compiler.

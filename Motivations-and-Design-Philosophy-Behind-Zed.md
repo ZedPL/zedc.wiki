@@ -1,6 +1,6 @@
 Zed is a general-purpose programming language built on one idea: a program's source code directly gives its data dependency graph. A value can be read only after it is complete, and the only thing that orders computation is one value's use of another. That rule lets the compiler run a program on many cores without you writing any threads or locks. It lets the compiler release memory without a tracing garbage collector. And it lets the compiler give, by default, bit-identical results at any core count.
 
-The rest of the language rules out common programming mistakes at compile time, with no proofs required, in a small syntax that reads like ordinary code. Nothing happens that the source does not show: there are no implicit conversions and no operator overloading. The smallest program is already typed, parallel, memory-managed and deterministic with nothing written for it. Everything you add beyond that, such as written types, laws, units, proofs and placement, is an optional layer that can reject a program, accept it or speed it up, and never changes what it computes except where the change shows in a type. Under that syntax, every value is a morphism, a map from keys to values, and the compiler uses the algebra of those maps to check and optimize the program. This page summarizes the ideas that set Zed apart, one per section. The ideas that change everyday programming the most, and that are newest, come first; the more specialized ones come later.
+The rest of the language rules out common programming mistakes at compile time, with no proofs required, in a small syntax that reads like ordinary code. Nothing happens that the source does not show: a program cannot define or overload an operator, and the one implicit conversion is of a unit, where a parameter declares the unit it takes. The smallest program is already typed, parallel, memory-managed and deterministic with nothing written for it. Everything you add beyond that, such as written types, laws, units, proofs and placement, is an optional layer that can reject a program, accept it or speed it up, and never changes what it computes except where the change shows in a type. Under that syntax, every value is a morphism, a map from keys to values, and the compiler uses the algebra of those maps to check and optimize the program. This page summarizes the ideas that set Zed apart, one per section. The ideas that change everyday programming the most, and that are newest, come first; the more specialized ones come later.
 
 ## Contents
 
@@ -109,14 +109,14 @@ Most compilers check types and leave everything else to tests. Zed's checker pro
 Zed is Turing-complete, so no checker can decide every property of every program. Each check ends in one of three outcomes: proved, refuted with a counterexample, or undecided. An undecided check is never treated as proved or as false. The checker uses fixed procedures of its own, and it never runs the program's code to find out what the code does. Those procedures are Zed code in the standard prelude, run by the compiler's partial evaluator over a small built-in base, so every compiler runs the same checks. Its verdicts do not depend on timing, the machine or the order of declarations. Among the things it checks:
 
 - **Failures.** It computes the failures each expression can produce, so a failure that nothing handles is in the result type, and a `match` that misses a case is rejected with an example of an unhandled value.
-- **Ranges and indices.** It tracks the range of every integer and the length of every collection. It decides linear integer constraints, congruences and polynomial identities. Deciding linear integer arithmetic in full takes exponential time in the worst case, so the checker uses fast procedures that are each exact on the cases they cover, such as constraints between two variables and the Omega test run only while it does not grow, and it reports the rest as undecided. Where it proves an index in range or a divisor nonzero, `#outOfBounds` or `#divByZero` leaves the type.
+- **Ranges and indices.** It tracks the range of every integer and the length of every collection. It checks linear integer constraints and congruences between them. Deciding linear integer arithmetic in full takes exponential time in the worst case, so the checker splits the constraints into groups that share no variable and uses fast procedures that are each exact on the cases they cover: a complete method for a group of up to three variables, shortest paths for constraints of the form `±x ± y <= c`, and the Omega test run only while the constraints do not grow. It reports the rest as undecided. Where it proves an index in range or a divisor nonzero, `#outOfBounds` or `#divByZero` leaves the type.
 - **Preconditions.** From a demand on a result, it computes the widest set of inputs that meets the demand, and moves the demand to the callers. `@ensure` on a definition requires that every check in it be removed this way, never by a hidden run-time test.
 - **Collisions.** A change of keys that could put two values on one key is rejected unless the program says how to combine them (see [Remapping](#remapping-never-merges-values-in-silence)).
 - **Ending and memory.** Every build gives each definition two verdicts: whether it ends, and whether its memory has a proved bound. Where a loop or recursion runs forever on some input, the warning prints that input.
 - **Cost.** It derives each function's cost from its input sizes where it can, and checks any bound the program declares (see [Cost](#cost-is-part-of-the-type)).
 - **Determinism.** It checks that writes to one port commute or are ordered, and that each parallel reduction has the laws it needs, so no output depends on scheduling.
 - **Security.** It tracks taint through every flow, and checks that code handling secrets does not branch on them or index memory with them (see [Secrets](#secrets-and-untrusted-input)).
-- **Holes.** A `?` in place of an expression marks a hole. Every build rejects a program that contains one, and reports the expected type and the names in scope.
+- **Holes.** A `?` in place of an expression, a type, a guard or a proof marks a hole. Every build rejects a program that contains one, and reports the expected type and each name in scope whose type fits it.
 
 ```zed
 // ✓ proved to end: n falls by 1 at each call and stays at least 0
@@ -124,13 +124,13 @@ countDown(positional n: int[0..]) = if n == 0 { 0 } else { countDown(n - 1) + 1 
 // warning: `halve(n - 2)` is not proved to end: with `n = 1` it calls `halve(-1)`, `halve(-3)`, … forever.
 halve(positional n: int) = if n == 0 { 0 } else { halve(n - 2) + 1 };
 
-// the signature of under50 carries the relation a + b <= 49, and each caller is checked against it
+// the signature of under50 carries the relation a + b < 50, and each caller is checked against it
 @ensure under50(positional a, positional b) = (a + b).refine(v -> v < 50);
 ok = under50(10, 20);
-// no = under50(30, 30);                            // ✗ rejected at the call: 30 + 30 > 49
+// no = under50(30, 30);                            // ✗ rejected at the call: 30 + 30 is not < 50
 ```
 
-There are three builds. `zedc build` warns at each possible `#bug`, each value with no proved memory bound, each definition not proved to end, each `@assume` and each foreign library not run in isolation. `zedc build --strict` rejects all of those except a definition not proved to end. `zedc build --total` rejects that too. A finite `@timeout` before `main` proves that the run stops, and the warning says so, but `--total` does not count it, since a run stopped by its deadline ends with no value. A claim the program makes, such as a law, an `@invariant` or an `@ensure`, must be proved in every build, as [Laws, invariants and proofs](#laws-invariants-and-proofs) describes.
+There are three builds. `zedc build` warns at each possible `#bug`, each value or recursion depth with no proved memory bound, each written trust (an `@assume`, a check turned off, a foreign assertion the manifest does not grant), each foreign library not run in isolation, each unproved `@equivalent` with no test inputs, and each definition or wait not proved to end. `zedc build --strict` rejects all of those except code not proved to end. `zedc build --total` rejects that too, including a wait with no timeout. A finite `@timeout` before `main` proves that the run stops, and the warning says so, but `--total` does not count it, since a run stopped by its deadline ends with no value. A claim the program makes, such as a law, an `@invariant` or an `@ensure`, must be proved in every build, as [Laws, invariants and proofs](#laws-invariants-and-proofs) describes.
 
 ## Numbers that never overflow or round in silence
 
@@ -147,7 +147,7 @@ twice(x: f64 with inexact(false)) = x * 2.0;
 // u = twice(d);        // ✗ Rounded value at a parameter that refuses it: d is rounded at 0.1f64 and at +
 ```
 
-A float result that may be NaN, infinite or missing digits is tracked the same way. `@fpstrict` on a function turns a NaN into the failure `#NaN` and warns at each overflow, division by zero, underflow or loss of precision, and a `@checked` number type returns each of these as a failure value.
+The same kind of fact tracks a float step that may give NaN, overflow, divide by zero, underflow or lose precision by cancellation. `@fpstrict` on a function turns a NaN into the failure `#NaN` and warns at each of the others. A `@checked` float type returns each of them, and an infinity, as a failure value that must be handled before the next operation, and a `@checked` integer type returns `#overflow` where a result leaves its range.
 
 Complex numbers, quaternions and octonions are built in, and vectors and matrices carry their shapes in their types, so a matrix product of mismatched shapes is a compile error.
 
@@ -202,10 +202,10 @@ Every value also has a *keypath*: the input, step and element that produced it. 
 
 ```zed
 run = loop t { while t < edits::len; initial doc = empty; doc' = doc.patch(edits[t]); };
-past = run::frames[run::len - 2].doc else empty;   // the document one edit ago
+past = run::frames[run::len - 1].doc else empty;   // the document one edit ago
 ```
 
-The source of a running program is one more input, and each saved edit arrives like any other input change. By default, the edited program is run again on the recorded inputs, and only what the edit changed is recomputed, so past results update too. A long-running server that does not keep its old inputs can instead continue from its current state, and the editor names each variable that had to start over. Every value can be drawn in place. A drawn element leads to the source that produced it, a line of source leads to the elements it produced, and dragging an element on screen changes the literal in the source that set it.
+The source of a running program is one more input, and each saved edit arrives like any other input change. By default, the edited program is run again on the recorded inputs, and only what the edit changed is recomputed, so past results update too; output already written is compared, not written again. A long-running server that does not keep its old inputs can instead continue from its current state: a variable keeps its state unless its type changed with no migration given, and the run names each variable it restarted, dropped, added, migrated or renamed. Every value can be drawn in place. A drawn element leads to the source that produced it, a line of source leads to the elements it produced, and dragging an element on screen changes the literal in the source that set it.
 
 ## Remapping never merges values in silence
 
@@ -219,7 +219,7 @@ daily = revenue as (region -> day -> sku -> r) into (region -> day -> sku >< (+)
 
 The first line is rejected, because each region and day pair holds one value per product. The second sums those values across products with `><`, the reduce operator.
 
-A change of keys that the checker can prove one-to-one needs no reducer. With `words` of type `i -> w`, `byLower = words into (w.lower -> i -> w);` keeps each word's original index `i` as its inner key, so two words with the same lowercase form stay distinct. A change of keys the checker cannot prove one-to-one is rejected, and the error offers the fixes: keep the inner key, as `byLower` does, or name a reducer.
+A change of keys that a fixed list of one-to-one forms covers needs no reducer. With `words` of type `i -> w`, whose levels are named `i` and `w`, `byLower = words into (w.lower -> i -> w);` binds the levels by name and keeps each word's original index `i` as its inner key, so two words with the same lowercase form stay distinct. Any other change of keys is rejected, the same way in every build, and the error offers the fixes: drop the values, keep the inner key as `byLower` does, name a reducer, prove the key function one-to-one, or group and give `#collision` where a key has two values.
 
 A reduction is the only place where Zed merges values. That is why two writes to the same key cannot cause a data race.
 
@@ -240,7 +240,7 @@ sim = loop t {
 
 The loop as a whole is a value. `sim.pos` is the final position, `sim::frames` is the history of every step, and `sim::len` is the number of steps. Reading the whole history needs a proved bound on the number of steps, which `while t < maxSteps` gives; the test on `pos'.x` ends the loop but bounds no count.
 
-The compiler infers how much history the program reads and keeps only that. So when nothing reads `sim::frames` and the body reads only the current and next step of each variable, the loop stores just those two steps. At step `t`, the body can also read `x[t-k]`, the value of `x` from `k` steps back, and the checker requires an `initial` value for every step such a read can reach before the first.
+The compiler infers how much history the program reads, for each variable, and keeps only that. So when nothing reads `sim::frames` and the body reads only `x` to compute `x'`, the loop keeps at most one earlier value of `x`, and none where every read of the old value comes before the update, which then overwrites it in place. At step `t`, the body can also read `x[t-k]`, the value of `x` from `k` steps back, and the checker requires an `initial` value for every step such a read can reach before the first.
 
 ## Cost is part of the type
 
@@ -252,7 +252,7 @@ A function that is fast on test data can be quadratic on real data. Where it can
 table(positional n: int[0..]) = for i in 0..<n { for j in 0..<n { i * j } };
 ```
 
-Two related annotations are checked too. `@equivalent`, before an `if` that chooses between two implementations by input size, states that both give the same output. The checker tries to prove it. Where it cannot, the program runs the `if` as written, and `zedc test` compares the two on the inputs the annotation names. `@memoized` asks the compiler to cache a function's results by argument. The build fails if the function's result could differ between two calls with the same arguments, for example because it reads a port.
+Two related annotations are checked too. `@equivalent`, before an `if` that chooses between two implementations by input size, states that both give the same output. The checker tries to prove it, and a counterexample rejects the program. Where it is left unproved, the program runs the `if` as written, and `zedc test` compares the two on the inputs the annotation names; with no inputs named, `zedc build` warns and `--strict` rejects. `@memoized` asks the compiler to cache a function's results by argument. The build fails if the function's result could differ between two calls with the same arguments, for example because it reads a port.
 
 ## Laws, invariants and proofs
 
@@ -365,7 +365,7 @@ Equal meaning does not mean equal cost. Two programs that the algebra proves equ
 
 ## Units of measure
 
-Adding seconds to meters is a bug a compiler can catch. A Zed value can carry a unit of measure, and the checker makes sure units match. Units are derived through arithmetic. A function written without units, such as `sq(x) = x * x`, works with any ordinary unit, taking a value in `u` to one in `u²`; a reading on a shifted scale such as `°C`, and a logarithmic unit, are rejected there. Conversion factors are exact. Kinds of quantity such as torque and energy stay distinct, even though both are measured in newton-meters.
+Adding seconds to meters is a bug a compiler can catch. A Zed value can carry a unit of measure, and the checker makes sure units match. Units are derived through arithmetic. A function written without units, such as `sq(x) = x * x`, works with any ordinary unit, taking a value in `u` to one in `u²`; a reading on a shifted scale such as `°C`, and a logarithmic unit, are rejected there. The checker computes each conversion factor exactly, and on a float it rounds the factor once. Kinds of quantity such as torque and energy stay distinct, even though both are measured in newton-meters.
 
 Temperatures need care: you can subtract one reading from another, but adding two readings means nothing. Zed handles temperature readings as points on a scale, not as differences:
 
@@ -377,7 +377,7 @@ absolute = noon.to("K");                     // 293.15 with units("K")
 // both = morning + noon;                    // ✗ No `+` of two point readings
 ```
 
-Values in different units of the same kind of quantity can be compared when the units differ by an exact rational factor, so 7 bits is less than 1 byte. Degrees against radians, whose ratio involves π, needs an explicit `.to(...)`, which shows which side is rounded.
+Two values of one number type, in different units of the same kind of quantity, can be compared when the units differ by an exact rational factor, so 7 bits is less than 1 byte. A comparison of degrees with radians, whose ratio involves π, needs an explicit `.to(...)`, which shows which side is rounded. So does a reading in `°C` against a value in `K`, while `°C` against `°F` compares as two readings. Logarithmic values compare only in the same unit.
 
 ## The same floating-point bits on every machine
 
@@ -423,7 +423,7 @@ tagsMatch(expected: [SecretByte; 16], got: [SecretByte; 16]) =
   (0..<16).map(i -> bitXor(expected[i], got[i])) >< bitOr == 0;
 ```
 
-A library you import is the third risk. An import names the exact code it uses: the build writes the content hash of the resolved code into the source, so the code cannot change under you. With no grant in the project's manifest, a dependency reaches no foreign library, no store and no port of its own; it can use only the ports its callers pass it. Moving an import to a new hash lists every export whose type or ports changed, and runs the old version's tests on the new code:
+A library you import is the third risk. An import names the exact code it uses: the build writes the content hash of the resolved code into the source, so the code cannot change under you. With no grant in the project's manifest, a dependency reaches no foreign library, no store and no port of its own; it can use only the ports its callers pass it. Moving an import to a new hash lists every export whose type, proof grade or ports changed, with the ports the grants do not admit, and runs the old version's tests on each export that keeps its name and type:
 
 ```zed
 import geometry.shapes @hash("…");   // the build writes the hash; a later change to the library is a new hash
@@ -453,13 +453,13 @@ u: User | #parseError(..) = Json.decode(text);    // a decoder for User alone, w
 ok: User | #parseError(..) = Json.decode("{\"id\": 5, \"name\": \"John\"}");   // a constant
 ```
 
-An evaluation that exceeds the build's budgets is left until run time, when it gives the same value. The checker's own procedures run on this same evaluator, but they take the program as data and never call its functions. A program can also compile code at run time with `compile`.
+An evaluation that exceeds the build's budgets is left until run time, when it gives the same value. A check that needs such a value fails the build with an error that names the budget, since every check is settled at build time. The checker's own procedures run on this same evaluator, but they take the program as data and never call its functions; a check can only ask the evaluator for a value, such as the bound `n` in `int[0..=n]`. A program can also compile code at run time with `compile`.
 
 ## Calling foreign code
 
-Suppose a C function hands Zed a null pointer, or a misaligned one. At Zed's boundary with C, a misaligned pointer stops the program with a fixed exit status, and a null pointer where the type allows none gives `#invalid`. What no read can check, such as the layout of a foreign struct, is part of the foreign declaration's stated assumptions, and the build lists them.
+Suppose a C function hands Zed a null pointer, or a misaligned one. When Zed reads through a pointer from C, a misaligned address stops the program with a fixed exit status, and a null pointer where the type allows none gives `#invalid`. What no read can check, such as the layout of a foreign struct, is part of the foreign declaration's stated assumptions, and the build lists them.
 
-An argument is lent to C only for the call, unless its declaration says that C keeps it. A pointer that C returns is copied, unless its type names the function that releases it, it is declared as handed back later, or the signature is `@borrowed`:
+An argument is lent to C only for the call, unless its declaration says that C keeps it. A pointer that C returns is copied, unless its type names the function that releases it, it is memory Zed lent to C earlier and C is handing back, or the signature is `@borrowed`:
 
 ```zed
 @foreign struct Sample { t: u64, value: f64 }
@@ -494,7 +494,7 @@ i = integral(p);     // the tree of (x: rat, c: rat) -> x^3 / 3r + x^2 + x + c
 f = compile(i);      // the function itself
 ```
 
-`integral` returns an antiderivative with a constant of integration `c`, and its proof is that the derivative of the result is the original formula. Where it finds no closed form, it returns `#noClosedForm` with one of three reasons. The antiderivative may leave the number type: `x` over `int` integrates to `x^2 / 2`, which is not an `int`. No elementary antiderivative may exist, as for `exp(x^2)`, and the result carries the proof. Or the formula may lie outside what the library decides, and the question is left open. A call that can only fail is a compile error:
+`integral` returns an antiderivative with a constant of integration `c`, and its proof shows that the derivative of the result is the original formula and that the result is defined wherever the formula is. Where it finds no closed form, it returns `#noClosedForm` with one of three reasons. The antiderivative may leave the number type: `x` over `int` integrates to `x^2 / 2`, which is not an `int`. No elementary antiderivative may exist, as for `exp(x^2)`, and the result carries the proof. Or the formula may lie outside what the library decides, and the question is left open. A call that can only fail is a compile error:
 
 ```zed
 // ✗ always #noClosedForm(why: #notInCarrier): x^2 / 2 is not an int
@@ -515,7 +515,7 @@ At a corner or a tie, such as `abs` at 0, the result is `#notDifferentiable(at: 
 
 ## Targets
 
-Zed compiles one program to native code for multicore CPUs, to WebAssembly, to GPUs, to clusters of machines and to microcontrollers, and a program whose every part has a static schedule also compiles to hardware synthesis. One intermediate representation carries what each target needs. The native targets are Linux, macOS and Windows on x86-64 and ARM64, and Linux on RISC-V. The compiler itself also runs in a browser.
+Zed compiles one program to native code for multicore CPUs, to WebAssembly, to GPUs, to clusters of machines and to microcontrollers, and a program whose every part has a static schedule also compiles to hardware synthesis. One intermediate representation carries what each target needs. The native targets are Linux on x86-64, ARM64 and RISC-V, macOS and Windows. The compiler itself also runs in a browser.
 
 A program can be split across machines at edges of its dependency graph. The compiler generates the messages between the parts from their types, so a client and a server are one program:
 
@@ -536,7 +536,7 @@ c', v = c.bump(3);   // c' is the next value of c, and v is the result
 // v = c*.bump(3);   // the same call, written short, in place of the line above
 ```
 
-It has no operator overloading. A two-argument function can be called between its arguments, as `p ~plus~ q` for `plus(p, q)`, so the call stays visible. Parameters are passed by name unless declared `positional`.
+A program cannot define an operator or give one a new meaning. A function called by a plain name with two positional arguments can be written between them, as `p ~plus~ q` for `plus(p, q)`, so the call stays visible. Parameters are passed by name unless declared `positional`, and the single parameter of a one-parameter function takes its argument either way.
 
 It has no dependent types and no effect annotations. Ports take the place of effect annotations. The checker computes what it needs, so you write a proof only where the checker cannot find one.
 

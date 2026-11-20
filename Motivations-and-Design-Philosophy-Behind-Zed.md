@@ -213,7 +213,7 @@ Complex numbers, quaternions, and octonions are built into the numeric library, 
 
 Splitting a reduction `xs >< (+)` across CPU cores requires knowing that `+` is associative; otherwise different groupings can produce different answers. Zed's checker does not trust comments or unchecked annotations. It attempts to prove an operator's algebraic laws (associativity, commutativity, idempotence, and identity) directly from its definition. Once proved, the compiler splits the reduction into a parallel tree across cores.
 
-User-defined operators receive the same analysis. If the checker proves your combining function associative, its reduction parallelizes automatically. If the operator breaks a required law, the build fails with a concrete counterexample: `xs >< ((a, b) -> a - b)` is refuted at `(0, 0, 1)`. Even left-to-right folds that carry running state can parallelize when their step has a small closed composition. For example, this maximum-prefix-sum fold:
+User-defined combining functions receive the same analysis. If the checker proves your combining function associative, its reduction parallelizes automatically. If the operator breaks a required law, the build fails with a concrete counterexample: `xs >< ((a, b) -> a - b)` is refuted at `(0, 0, 1)`. Even left-to-right folds that carry running state can parallelize when their step has a small closed composition. For example, this maximum-prefix-sum fold:
 
 ```zed
 xs.foldl((0, 0), ((s, b), x) -> (s + x, max(b, s + x)))
@@ -551,9 +551,9 @@ q = p ~plus~ v;   // the call plus(p, v)
 
 A language is defined as much by what it leaves out as by what it includes. Zed leaves out these on purpose:
 
-- **Classes, inheritance, and object identity.**
-- **Operators defined or overloaded by programs**, so that `+` and `*` mean the same thing in every program.
-- **Dependent types**, so that type checking stays decidable.
-- **Effect annotations.**
-- **A fixed lazy or strict evaluation order.**
-- **Categorical abstractions in the surface language**, such as user-defined monads and functor classes. As [Algebra under the syntax](#algebra-under-the-syntax) explains, that math stays inside the compiler.
+- **Classes, inheritance, and object identity.** This is for simplicity: structs, structural interfaces, and method syntax over plain functions already cover what classes are used for, so classes would be a second way to write the same program. Object identity would also bring back shared mutable objects, which Zed removes to make data races impossible.
+- **Operators defined or overloaded by programs**, so that `+` and `*` mean the same thing in every program. Where a program can redefine an operator, a reader cannot tell what `a + b` does or what it costs without finding the definition, and the compiler cannot rely on laws such as associativity, which parallel reductions need.
+- **Dependent types**, so that type checking stays decidable. Once a type can contain an arbitrary program term, checking a type needs deciding whether two programs are equal, which no checker can always do, and programmers end up writing proofs just to get code accepted. Zed's value ranges and set types give most of the same checks without that cost.
+- **Effect annotations.** In languages that have them, such as checked exceptions in Java or `async` in many languages, one annotation spreads through every caller's signature, and a small change deep in a program forces edits all the way up. Zed needs none, because the only effects are reads and writes on ports, and those are ordinary data.
+- **A fixed lazy or strict evaluation order.** Lazy evaluation by default makes memory use hard to predict and causes space leaks, where unevaluated work piles up. Strict evaluation by default computes values that nothing reads. Because a Zed program's meaning does not depend on evaluation order, the compiler chooses the order for each value by cost.
+- **Categorical abstractions in the surface language**, such as user-defined monads and functor classes. These ask every programmer to learn a large mathematical vocabulary, and programs that need several monads at once must stack them in a fixed order, which is hard to get right and hard to change. As [Algebra under the syntax](#algebra-under-the-syntax) explains, that math stays inside the compiler.

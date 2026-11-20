@@ -29,7 +29,8 @@ This page walks through the ideas that distinguish Zed, starting with the ones t
 - [Grammars](#grammars) - One grammar on a struct generates both its parser and its printer, with round-trip consistency checked statically.
 - [Symbolic math and differentiation](#symbolic-math-and-differentiation) - Functions can be inspected as formulas and simplified, differentiated, integrated, or turned into forward- and reverse-mode derivatives with kernel-checked rewrites.
 - [Targets](#targets) - One intermediate representation compiles to multicore CPUs, WebAssembly, GPUs, clusters, microcontrollers, and hardware synthesis, and splits client and server code along dependency edges.
-- [What Zed leaves out](#what-zed-leaves-out) - Zed omits classes, operator overloading, dependent types, effect annotations, fixed lazy or strict evaluation, and user-facing categorical jargon.
+- [Methods are functions](#methods-are-functions) - Method syntax is shorthand for a function call, and a method that updates its receiver returns the receiver's next value.
+- [Intentional non-goals of Zed](#intentional-non-goals-of-zed) - Zed omits classes, operator overloading, dependent types, effect annotations, fixed lazy or strict evaluation, and user-facing categorical jargon.
 
 ## Solving the multicore dilemma
 
@@ -530,17 +531,31 @@ main() {
 }
 ```
 
-## What Zed leaves out
+## Methods are functions
 
-A language is defined as much by what it leaves out as by what it includes.
-
-Zed has no classes, no inheritance, and no object identity. It provides structs, structural interfaces, and uniform call syntax, and method syntax is pure shorthand over functions. A method that updates its receiver is an ordinary pure function that returns the next receiver ahead of its declared result, which the caller either binds explicitly or writes short with `*.`:
+Zed has structs, structural interfaces, and uniform call syntax, and method syntax is shorthand for a function call. A method that updates its receiver is an ordinary pure function that returns the receiver's next value ahead of its declared result. The caller either binds both values or writes the call short with `*.`:
 
 ```zed
 c', v = c.bump(3);   // c' is the next value of c, and v is the result
 // v = c*.bump(3);   // shorthand for the same call in place of the line above
 ```
 
-Programs cannot define new operators or overload existing ones, so `+` and `*` always mean the same thing everywhere. Any plain-named function callable with two positional arguments can be written infix as `p ~plus~ q` for `plus(p, q)`, keeping the function name visible in the source. Parameters are passed by name unless declared `positional`, except that single-parameter functions accept their argument either way since there is nothing to swap.
+Parameters are passed by name unless declared `positional`, except that a function of one parameter accepts its argument either way, since there is nothing to swap.
 
-Zed also omits dependent types and effect annotations. Domain refinements and checked laws cover most practical verification needs while keeping type checking decidable, and the checker derives what it needs automatically so you write a proof only where it cannot find one. Ports take the place of effect annotations. Evaluation is neither fixed lazy nor fixed strict: the compiler picks the schedule from the dependency graph. Finally, there are no user-defined monads, functor classes, or other categorical abstractions in the surface language; as [Algebra under the syntax](#algebra-under-the-syntax) explains, that math stays inside the compiler.
+## Intentional non-goals of Zed
+
+A language is defined as much by what it leaves out as by what it includes. Zed leaves out these on purpose:
+
+- **Classes, inheritance, and object identity.** Structs, structural interfaces, and [methods that are functions](#methods-are-functions) take their place.
+- **Defining or overloading operators.** `+` and `*` mean the same thing everywhere. Instead, a plain-named function of two required parameters can be written infix, as `p ~plus~ v` for `plus(p, v)`, which keeps the function's name visible in the source:
+
+  ```zed
+  // (+)(a: Point, b: Vec) = Point(x: a.x + b.x, y: a.y + b.y);   // ✗ a program cannot define an operator
+  plus(a: Point, b: Vec) = Point(x: a.x + b.x, y: a.y + b.y);
+  q = p ~plus~ v;                                                  // the call plus(p, v)
+  ```
+
+- **Dependent types.** Domain refinements and checked laws cover most practical verification needs while keeping type checking decidable, and the checker derives what it needs, so you write a proof only where it cannot find one.
+- **Effect annotations.** Ports take their place.
+- **A fixed lazy or strict evaluation order.** The compiler picks the schedule from the dependency graph.
+- **Categorical abstractions in the surface language.** There are no user-defined monads or functor classes; as [Algebra under the syntax](#algebra-under-the-syntax) explains, that math stays inside the compiler.

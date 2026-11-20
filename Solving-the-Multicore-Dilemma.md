@@ -1,4 +1,4 @@
-*This page condenses and updates two older articles, ["The Flow Manifesto" (2010)](https://web.archive.org/web/20110428005129/http://www.flowlang.net/p/flow-manifesto.html) and ["Solving the Multicore Dilemma" (2012)](https://web.archive.org/web/20120516234121/http://www.flowlang.net/p/solving-multicore-dilemma.html). The language was called Flow when those articles were written and was renamed Zed in 2012, when the [zedlang.org](https://zedlang.org) domain was registered. The text below brings the two articles up to date with the design of Zed at the end of 2026. The rest of the language is summarized on [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed).*
+*This page condenses and updates two older articles, ["The Flow Manifesto" (2010)](https://web.archive.org/web/20110428005129/http://www.flowlang.net/p/flow-manifesto.html) and ["Solving the Multicore Dilemma" (2012)](https://web.archive.org/web/20120516234121/http://www.flowlang.net/p/solving-multicore-dilemma.html). The language was called Flow when those articles were written. It was renamed Zed in 2012, when the [zedlang.org](https://zedlang.org) domain was registered. The text below brings the two articles up to date with the design of Zed at the end of 2026. The rest of the language is summarized on [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed).*
 
 > "Finding: There is no known alternative for sustaining growth in computing performance; however, no compelling programming paradigms for general parallel systems have yet emerged." (p. 81)
 >
@@ -8,9 +8,9 @@
 
 ## The multicore dilemma
 
-Per-core performance now grows much more slowly than it once did, while the number of cores keeps rising. When the first of these articles was written, in 2010, AMD had just launched the Opteron 6100, with 8 or 12 cores per chip. In October 2024, AMD launched the EPYC 9965, with 192 cores per chip, and Intel's Xeon 6 has up to 128 performance cores. GPUs, a niche for general-purpose code in 2010, now hold most of the arithmetic capacity of many machines.
+Per-core performance now grows much more slowly than it once did, while the number of cores keeps rising. When the first of these articles was written, in 2010, AMD had just launched the Opteron 6100, with 8 or 12 cores per chip. In October 2024, AMD launched the EPYC 9965, with 192 cores per chip, and Intel's Xeon 6 has up to 128 performance cores. In 2010, GPUs were a niche for general-purpose code. Now they hold most of the arithmetic capacity of many machines.
 
-The languages most people use have not kept up. For parallel work, today's mainstream languages offer much the same tools as in 2010, with better libraries and a few new language features: threads, locks, futures, async/await, parallel streams and actors. Each of these leaves the programmer to decide which work may run in parallel and how that work is synchronized. Most code therefore still runs on one core, and multithreaded code is prone to races and deadlocks.
+The languages most people use have not kept up. For parallel work, today's mainstream languages offer much the same tools as in 2010, with better libraries and a few new language features: threads, locks, futures, async/await, parallel streams and actors. Every one of these leaves it to you to decide which work may run in parallel and how that work is synchronized. So most code still runs on one core, and multithreaded code is prone to races and deadlocks.
 
 Paul Graham described the problem in 2012:
 
@@ -18,7 +18,7 @@ Paul Graham described the problem in 2012:
 >
 > -- Paul Graham, "Frighteningly Ambitious Startup Ideas," March 2012
 
-This page argues that the sufficiently smart compiler can be built if a language makes one specific restriction, described below, and that without that restriction it can handle only some programs, never all. Libraries and models such as `java.util.concurrent`, Spark, Erlang-style message passing and OpenMP help, but each requires the program to be shaped around it. The goal is a program that says *what* to compute, while the compiler decides how to split the work, at every scale from single operations to clusters of machines:
+This page argues two things. The sufficiently smart compiler can be built if a language makes one specific restriction, described below. And without that restriction, such a compiler can handle only some programs, never all. Libraries and models such as `java.util.concurrent`, Spark, Erlang-style message passing and OpenMP help, but each requires the program to be shaped around it. The goal is a program that says *what* to compute, while the compiler decides how to split the work, at every scale from single operations to clusters of machines:
 
 > **"Write once, parallelize anywhere."**
 
@@ -26,19 +26,19 @@ This page argues that the sufficiently smart compiler can be built if a language
 
 1. **Automatic parallelization.** Scheduling work across processors becomes the system's job, as garbage collection made reclaiming memory the system's job. The only sequencing in a program is data dependency.
 2. **The classic bugs cannot be written.** Data races, deadlocks inside the program, null dereference, use before initialization, and unhandled failures (such as division by zero or out-of-bounds indexing) cannot be expressed in the language.
-3. **Parallelization by algebra.** Where the checker proves the properties of an operator (associativity, commutativity, identity elements), the compiler regroups and reorders computations so that it can parallelize code that looks serial, such as a fold.
-4. **One source for many machines.** Where it can, the compiler derives the cost of each computation as a function of its input sizes, so it can choose how to split the work for the machine at hand. The first release targets multicore CPUs and WebAssembly; the design also accounts for GPUs, clusters and hardware synthesis, which will be implemented later.
+3. **Parallelization by algebra.** Where the checker proves the properties of an operator (associativity, commutativity, identity elements), the compiler regroups and reorders computations. That lets it parallelize code that looks serial, such as a fold.
+4. **One source for many machines.** Where it can, the compiler derives the cost of each computation as a function of its input sizes, so it can choose how to split the work for the machine at hand. The first release targets multicore CPUs and WebAssembly. The design also accounts for GPUs, clusters and hardware synthesis, which will be implemented later.
 5. **Precise memory management.** There is no manual `malloc`/`free` and no tracing garbage collector. Memory is allocated when a value is about to be computed and released when its last reader is done, as read off the edges of the dependency graph.
 6. **Deterministic results.** By default, the same inputs give bit-identical outputs at any core count, floating point included.
 7. **Incremental execution.** When an input changes, only what depends on it is recomputed, and the result is the same as recomputing from scratch.
 
-Goals 1, 2, 4 and 5 were the goals of Flow in 2010, and the 2010 article also described the idea behind goal 3. Goals 6 and 7 came later, and, as the sections below show, they follow from the same design decision. You can use Zed without knowing any of this theory.
+Goals 1, 2, 4 and 5 were the goals of Flow in 2010, and the 2010 article also described the idea behind goal 3. Goals 6 and 7 came later. As the sections below show, they follow from the same design decision. You can use Zed without knowing any of this theory.
 
 ## Why functional programs are easier to parallelize than imperative ones
 
-In a pure functional language, two calls to a function cannot interfere with each other, since neither has side effects. In Haskell, `map sum [[1,2,3], [4,5,6], [7,8,9]]` sums three sublists that do not depend on each other, so the three sums could run at once. But most programmers work in imperative languages such as C++, Java, Python, JavaScript or Rust, so "use a pure functional language" does not solve the dilemma in practice.
+In a pure functional language, two calls to a function cannot interfere with each other, since neither has side effects. In Haskell, `map sum [[1,2,3], [4,5,6], [7,8,9]]` sums three sublists that do not depend on each other, so the three sums could run at once. But most programmers work in imperative languages such as C++, Java, Python, JavaScript or Rust. So telling them to use a pure functional language does not solve the dilemma in practice.
 
-Imperative languages have side effects. In the Java code below, `addToTotal(5)` returns a different value each time. Because `+=` is not atomic, concurrent calls can lose updates, and `return total` reads `total` a second time, so a thread can return another thread's update instead of its own:
+Imperative languages have side effects. In the Java code below, `addToTotal(5)` returns a different value each time. Two things go wrong when several threads call it. `+=` is not atomic, so concurrent calls can lose updates. And `return total` reads `total` a second time, so a thread can return another thread's update instead of its own:
 
 ```java
 public class Counter {
@@ -50,11 +50,11 @@ public class Counter {
 }
 ```
 
-Which write a given read will see cannot be decided statically in general; predicting it in every case is as hard as the halting problem. With several threads, a read can see an older or a newer write depending on scheduling, which is a race condition.
+In general, which write a given read will see cannot be decided statically; predicting it in every case is as hard as the halting problem. With several threads, a read can see an older or a newer write depending on scheduling. That is a race condition.
 
 ### Scatter and gather
 
-A second way to describe the difference: functional code *gathers* (pulls) values into a function's parameters and returns one result, which is computed once and never changed. Imperative code also *scatters* (pushes) values to mutable locations any number of times, possibly from several threads. This Java method counts the words of each length:
+Here is a second way to describe the difference. Functional code *gathers* (pulls) values into a function's parameters and returns one result, which is computed once and never changed. Imperative code also *scatters* (pushes) values to mutable locations any number of times, possibly from several threads. This Java method counts the words of each length:
 
 ```java
 int[] histogram(String[] words, int maxLen) {
@@ -76,11 +76,11 @@ flowchart LR
     w5["&quot;cat&quot;"] -- "+1" --> h3
 ```
 
-This is a natural way to write the code, but `++` is not atomic, so splitting the loop across threads needs atomic increments, locks, or thread-local copies merged afterward. The loop could be turned into a gather (for each length, count the words of that length), but done naively that reads the input once per bucket. For imperative code in general, deciding which parts can safely run in parallel is undecidable. Compilers handle restricted cases, with techniques such as auto-vectorization and polyhedral loop optimization.
+That is a natural way to write the code. But `++` is not atomic, so splitting the loop across threads needs atomic increments, locks, or thread-local copies merged afterward. You could turn the loop into a gather (for each length, count the words of that length), but done naively that reads the input once per bucket. For imperative code in general, deciding which parts can safely run in parallel is undecidable. Compilers handle restricted cases, with techniques such as auto-vectorization and polyhedral loop optimization.
 
 ### The dependency graph is a partial order
 
-A program's data dependency graph shows which *values* (not variables) are needed to compute which other values. A value cannot depend on itself, directly or indirectly, so the graph is a directed acyclic graph (DAG), and its paths define a partial order on the values. (The 2010 and 2012 articles called this structure a "lattice." That was wrong: a partial order is a lattice only if every pair of elements has a least upper bound and a greatest lower bound, which most dependency graphs lack.)
+A program's data dependency graph shows which *values* (not variables) are needed to compute which other values. A value cannot depend on itself, directly or indirectly. So the graph is a directed acyclic graph (DAG), and its paths define a partial order on the values. (The 2010 and 2012 articles called this structure a "lattice." That was wrong. A partial order is a lattice only if every pair of elements has a least upper bound and a greatest lower bound, and most dependency graphs lack them.)
 
 ```zed
 a = 5;
@@ -102,23 +102,23 @@ flowchart TD
     e --> h
 ```
 
-Nothing orders `b`, `c` and `d` relative to one another, nor `d` relative to `e`. Any order of these lines that puts every definition before its uses (a *topological sort*, or *linear extension* of the partial order) computes the same result, and lines with no directed path between them can run at the same time once their inputs exist.
+Nothing orders `b`, `c` and `d` relative to one another, nor `d` relative to `e`. Any order of these lines that puts every definition before its uses computes the same result. Such an order is called a *topological sort*, or a *linear extension* of the partial order. Lines with no directed path between them can run at the same time once their inputs exist.
 
 ### The order of lines is mostly artificial
 
-When writing a program as a sequence of lines, the programmer performs a topological sort in their head, and the compiler must then work to rediscover which orderings mattered. The 2010 article concluded that statements should be writable in any order. Zed does not do that. Within a block, a name must be defined above every line that uses it, so a reader never meets a name before it is introduced. But that order is for the reader only: it does not constrain evaluation, and lines with no dependency path between them may run at the same time whatever their position. Top-level declarations may appear in any order. An editor can still show the same program as a graph; the text is one topological sort of that graph.
+When you write a program as a sequence of lines, you perform a topological sort in your head. The compiler must then work to rediscover which orderings mattered. The 2010 article concluded that statements should be writable in any order. Zed does not do that. Within a block, a name must be defined above every line that uses it, so a reader never meets a name before it is introduced. But that order is for the reader only. It does not constrain evaluation, and lines with no dependency path between them may run at the same time whatever their position. Top-level declarations may appear in any order. An editor can still show the same program as a graph; the text is one topological sort of that graph.
 
 ### Parallelization is precise only when the graph is static
 
-The graph of *values* is always a DAG, because a value is computed after the values it reads. The graph of *variable references* in imperative source is not: a loop that updates `x` reads `x` both before and after the update. In an imperative language the compiler cannot in general know, before the program runs, which write a read will see, so it cannot know the true dependency graph. In a pure functional language the structure of the program shows its data dependencies directly. That, more than the absence of side effects as such, is why functional programs are much easier to parallelize automatically than imperative ones.
+The graph of *values* is always a DAG, because a value is computed after the values it reads. The graph of *variable references* in imperative source is not. A loop that updates `x` reads `x` both before and after the update. In an imperative language the compiler cannot in general know, before the program runs, which write a read will see, so it cannot know the true dependency graph. In a pure functional language, the structure of the program shows its data dependencies directly. That, more than the absence of side effects as such, is why functional programs are much easier to parallelize automatically than imperative ones.
 
 ## The current value of a variable, considered harmful
 
-Programmers do not need unrestricted mutable state. They need to count things, accumulate results, update state in a loop and write output. The question is which restriction of an imperative language is the smallest that makes every program's dependency graph known at compile time.
+Programmers do not need unrestricted mutable state. They need to count things, accumulate results, update state in a loop and write output. So the question is this: what is the smallest restriction of an imperative language that makes every program's dependency graph known at compile time?
 
-The answer is to remove the ability to read the *current* value of a variable. When a variable changes, a new node holding the new value appears in the graph; readers that have not yet run must now point to it, while readers that have already run still point to the old value. With several threads, one reference can thus mean different dependencies depending on timing, which is a race condition. And because dependencies can change at any time, the compiler cannot in general determine statically when memory may be released.
+The answer is to remove the ability to read the *current* value of a variable. Think of what happens when a variable changes. A new node holding the new value appears in the graph. Readers that have not yet run must now point to it, while readers that have already run still point to the old value. With several threads, one reference can thus mean different dependencies depending on timing, which is a race condition. And because dependencies can change at any time, the compiler cannot in general determine statically when memory may be released.
 
-Unrestricted `goto` fell out of use because it made the control flow of a serial program hard to follow. Reading the current value of a variable does the same to the dependency graph of a parallel program. There is a physical reason too: a write takes time to reach other cores, so cores running at the same time share no instantaneous "now," much as observers separated in space share none in relativity. A language that lets code read a value "now" invites results that depend on timing.
+Unrestricted `goto` fell out of use because it made the control flow of a serial program hard to follow. Reading the current value of a variable does the same to the dependency graph of a parallel program. There is a physical reason too. A write takes time to reach other cores, so cores running at the same time share no single present instant, much as observers separated in space share none in relativity. A language that lets code read a value as it is at the present instant invites results that depend on timing.
 
 > **The restriction Zed makes so that an imperative language can be parallelized precisely is to make it impossible to read the current value of a variable.**
 
@@ -138,7 +138,7 @@ Zed offers three things in its place:
    };
    ```
 
-   Each step is one *generation*. `pos'` in one step is `pos` in the next, so `pos` and `vel` look like variables updated in place, but every read refers to one fixed step. After the loop, `sim.pos` is the final position, and `sim::frames` is the whole history, keyed by step number.
+   Each step is one *generation*. `pos'` in one step is `pos` in the next. So `pos` and `vel` look like variables updated in place, but every read refers to one fixed step. After the loop, `sim.pos` is the final position, and `sim::frames` is the whole history, keyed by step number.
 
 3. **Push values to a collection that combines them with a declared operation.** In the word-length histogram, every word pushes 1 to the bucket for its length, and each bucket adds what it receives. The order in which the 1s arrive does not matter, since `+` is associative and commutative:
 
@@ -149,53 +149,55 @@ Zed offers three things in its place:
 
    `<-` is the push operator. `int ->? int` says `hist` maps some `int` keys to `int` values, and `reducer((+))` says how several values pushed to the same key are combined. No reader sees `hist` until every push to it is done.
 
-The histogram can also be written with no collection to push to: `words.group(w -> w.len).count` groups the words by length and counts each group. It has the same meaning as the push version, and the compiler turns both into the same internal form.
+You can also write the histogram with no collection to push to: `words.group(w -> w.len).count` groups the words by length and counts each group. It means the same as the push version, and the compiler turns both into the same internal form.
 
 ## The Fundamental Principle
 
 > **The source code of a program directly and statically gives its data dependency graph.**
 
-In Zed, a reference to a value is the only thing that orders computation. Many properties follow:
+In Zed, a reference to a value is the only thing that orders computation. Many properties follow from that:
 
-- **Values, not places.** A node of the graph is a value: it cannot be read until it is complete, and it never changes after that. A value is never read while it is being written, whether one writer produces it or a reducer combines many pushes into it. There are no mutable places, so data races cannot occur. Change is the arrival of new values at new steps; old values are not overwritten.
+- **Values, not places.** A node of the graph is a value. It cannot be read until it is complete, and it never changes after that. A value is never read while it is being written, whether one writer produces it or a reducer combines many pushes into it. There are no mutable places, so data races cannot occur. Change is the arrival of new values at new steps; old values are not overwritten.
 - **The graph gives the available parallelism.** Two nodes with no directed path between them can be computed in parallel.
-- **No deadlocks inside a program.** A deadlock needs a cycle of waits, and the value graph has no cycles. Queues between parts of a program are not an exception: only a queue at a port, where the program meets the outside world, can be given a bound or make its writer wait. The compiler derives the size of every queue inside the program from the dependency graph, so its writer never waits on it, and a program whose dependency graph the compiler cannot determine does not compile. A program can still wait on the outside world. (The 2012 article missed the queue case; an earlier version of this page treated declared queue bounds inside a program as a proof obligation, which the current design removes.)
+- **No deadlocks inside a program.** A deadlock needs a cycle of waits, and the value graph has no cycles. Queues between parts of a program are not an exception. Only a queue at a port, where the program meets the outside world, can be given a bound or make its writer wait. The compiler derives the size of every queue inside the program from the dependency graph, so its writer never waits on it, and a program whose dependency graph the compiler cannot determine does not compile. A program can still wait on the outside world. (The 2012 article missed the queue case. An earlier version of this page treated declared queue bounds inside a program as a proof obligation, which the current design removes.)
 - **No uninitialized reads.** An operation is not scheduled until the values it reads are complete.
 - **Precise memory management.** The graph determines when each value is allocated and released: statically where the last reader is known at compile time, and by exact reference counting otherwise.
 - **Visible dead code.** Values that reach no output are pruned and never computed.
-- **Streaming.** The pruned graph is a pipeline through which data flows from inputs to outputs, so the same code can process a batch or, where no step needs the whole input, an endless stream of events.
+- **Streaming.** The pruned graph is a pipeline through which data flows from inputs to outputs. So the same code can process a batch or, where no step needs the whole input, an endless stream of events.
 
-This is related to dataflow programming, but Zed keeps its restriction narrow while still giving these guarantees, so Zed code looks like ordinary code: names, assignments, loops, `if` and function calls.
+This is related to dataflow programming. But Zed keeps its restriction narrow while still giving these guarantees, so Zed code looks like ordinary code: names, assignments, loops, `if` and function calls.
 
-The same DAG appears throughout computing. Spreadsheets enforce it. Static single assignment (SSA) form, inside nearly every optimizing compiler, rebuilds it for scalar values, except that loops close cycles through phi nodes. Out-of-order CPUs devote much of each core's logic to rebuilding it at run time, over a small window of instructions, through register renaming. Build systems and reactive UI frameworks each implement part of it. The most widely used parallel data systems are built on it:
+The same DAG turns up all over computing. Spreadsheets enforce it. Static single assignment (SSA) form, inside nearly every optimizing compiler, rebuilds it for scalar values, except that loops close cycles through phi nodes. Out-of-order CPUs devote much of each core's logic to rebuilding it at run time, over a small window of instructions, through register renaming. Build systems and reactive UI frameworks each implement part of it. And the most widely used parallel data systems are built on it:
 
-- Spark turns each job into a ["directed acyclic graph"](https://spark.apache.org/docs/latest/web-ui.html), and its [transformations are lazy](https://spark.apache.org/docs/latest/rdd-programming-guide.html#rdd-operations): they run only when a result is needed.
-- In Flink, ["dataflows form directed graphs"](https://nightlies.apache.org/flink/flink-docs-stable/docs/learn-flink/overview/) that start at sources and end at sinks.
-- A Beam pipeline is a ["directed acyclic graph"](https://beam.apache.org/documentation/programming-guide/) of transforms.
-- TensorFlow builds [a graph of operations](https://www.tensorflow.org/guide/intro_to_graphs) so that it can, among other things, "separate sub-parts of a computation that are independent and split them between threads or devices".
+- Spark turns each job into a [directed acyclic graph](https://spark.apache.org/docs/latest/web-ui.html), and its [transformations are lazy](https://spark.apache.org/docs/latest/rdd-programming-guide.html#rdd-operations): they run only when a result is needed.
+- Flink [dataflows are directed graphs](https://nightlies.apache.org/flink/flink-docs-stable/docs/learn-flink/overview/) that start at sources and end at sinks.
+- A Beam pipeline is a [directed acyclic graph](https://beam.apache.org/documentation/programming-guide/) of transforms.
+- TensorFlow builds [a graph of operations](https://www.tensorflow.org/guide/intro_to_graphs) so that, among other things, it can find independent parts of a computation and split them between threads or devices.
 
-In each of these, the programmer builds the graph through a library interface, and code outside the graph is ordinary sequential code. Mainstream languages make the programmer write the DAG as a sequence of statements over mutable places. The compiler and CPU then try to recover the lost parallelism, while the programmer adds threads and locks by hand, and with them the races and deadlocks the DAG never had. In Zed, the program text directly gives the graph.
+In each of these, the programmer builds the graph through a library interface, and code outside the graph is ordinary sequential code. Mainstream languages make you write the DAG as a sequence of statements over mutable places. The compiler and CPU then try to recover the lost parallelism, while you add threads and locks by hand, and with them the races and deadlocks the DAG never had. In Zed, the program text directly gives the graph.
 
 ## Push and pull
 
-Functional programs gather values into function calls; imperative programs also scatter values to places. In Zed, push and pull are two directions of the same edge in the value graph, and the compiler converts between them. The push histogram and `group` followed by `count` become the same internal form, so you write whichever is clearer, and the compiler chooses whether to evaluate each edge by push or by pull:
+Functional programs gather values into function calls; imperative programs also scatter values to places. In Zed, push and pull are two directions of the same edge in the value graph, and the compiler converts between them. The push histogram and `group` followed by `count` become the same internal form. So you write whichever is clearer, and the compiler chooses whether to evaluate each edge by push or by pull:
 
 - **Pull** computes only what is demanded, but may recompute shared work unless its result is kept.
 - **Push** computes each value once, but may compute values nobody reads, and must know its readers.
 
-Dynamic programming shows both: a table filled forward row by row (push) and a memoized recursion from the requested entry (pull) are the same recurrence run in two directions.
+Dynamic programming shows both. A table filled forward row by row (push) and a memoized recursion from the requested entry (pull) are the same recurrence run in two directions.
 
-`if` behaves differently in the two directions. In pull, `if` selects the branch it needs and the other is never computed. In push, a value is pushed to one target, to another, or nowhere, so a target may receive no value, one, or several. Such a target is a collection of zero or more values; it is complete, and only then readable, once all its sources have finished.
+`if` behaves differently in the two directions. In pull, `if` selects the branch it needs, and the other is never computed. In push, a value is pushed to one target, to another, or nowhere, so a target may receive no value, one, or several. Such a target is a collection of zero or more values. It is complete, and only then readable, once all its sources have finished.
 
-One rule makes this safe: a push is legal if the compiler proves that different writers write different keys, or if the target declares a reducer that combines several values for one key and whose algebra is checked. An associative and commutative reducer combines values in any order and grouping, as they arrive. An associative but not commutative one, such as string concatenation, combines them in the order of the steps and elements that pushed them, which is always defined, since every collection in Zed has an order. By default, no result depends on the order in which values *arrive*. Reduction is the only place in Zed where pushed values merge, so the compiler handles all merging the same way.
+One rule makes this safe. A push is legal if the compiler proves that different writers write different keys, or if the target declares a reducer that combines several values for one key and whose algebra is checked. An associative and commutative reducer combines values in any order and grouping, as they arrive. An associative but not commutative one, such as string concatenation, combines them in the order of the steps and elements that pushed them. That order is always defined, since every collection in Zed has an order. By default, no result depends on the order in which values *arrive*. Reduction is the only place in Zed where pushed values merge, so the compiler handles all merging the same way.
 
 Pushing values to keys and reducing each key is how MapReduce works. Over a DAG, pushes and reductions turn a program's collection work into a pipeline of fine-grained map and reduce stages, with no separate framework.
 
 ## Loops: making Zed Turing-complete
 
-A finite DAG always finishes if each node does. But a language whose programs all finish is not Turing-complete. The structured program theorem says sequence, selection and repetition suffice to express any computable function. The DAG gives sequence, and `if` and `match` give selection. Repetition comes from generations: each step of a loop computes its values from earlier steps' values, until a condition holds (or forever, for a loop over a stream). An operation in step `n+1` cannot start until the values it reads from earlier steps exist. Within a step, everything independent can run in parallel, and independent parts of different steps can overlap. Unrolled, with one copy of the body per step, the graph is still acyclic, though infinite for a loop that never ends.
+A finite DAG always finishes if each node does. But a language whose programs all finish is not Turing-complete. The structured program theorem says sequence, selection and repetition suffice to express any computable function. The DAG gives sequence, and `if` and `match` give selection.
 
-A loop is a value. `sim.pos` is its final position, `sim::frames` is its history keyed by step number from 0, and `sim::len` is its number of steps. How much history is kept changes storage and leaves the meaning unchanged: the compiler infers how many past steps the code can still read and stores only those. If the code reads only `pos` and `pos'`, the loop stores only those two steps, as a programmer would by hand.
+Repetition comes from generations. Each step of a loop computes its values from earlier steps' values, until a condition holds (or forever, for a loop over a stream). An operation in step `n+1` cannot start until the values it reads from earlier steps exist. Within a step, everything independent can run in parallel, and independent parts of different steps can overlap. Unrolled, with one copy of the body per step, the graph is still acyclic, though infinite for a loop that never ends.
+
+A loop is a value. `sim.pos` is its final position, `sim::frames` is its history keyed by step number from 0, and `sim::len` is its number of steps. How much history is kept changes storage, not meaning. The compiler infers how many past steps the code can still read and stores only those. If the code reads only `pos` and `pos'`, the loop stores only those two steps, as a programmer would by hand.
 
 A loop may never end, and no compiler can decide that in general. When the checker cannot prove that a definition ends, the build reports it as "undetermined" in a warning rather than guessing. A finite timeout on `main` proves that the run ends.
 
@@ -206,48 +208,50 @@ The 2010 article said Flow had no stack. That still holds for the meaning of a p
 Manual memory management is hard to get right, and a garbage collector fixes only part of the problem. In Zed, memory release is determined from the dependency graph:
 
 - Where a value's last use is known at compile time, it is released at that point in the generated code, and it has no reference count. Fusing adjacent operations removes many intermediate values altogether, since a fused intermediate is never allocated.
-- Where the last use is not known at compile time, for example when several readers running in parallel share a value and any of them may finish last, the value has a reference count. The count is exact, because the value graph is acyclic.
+- Where the last use is not known at compile time, the value has a reference count. That happens, for example, when several readers running in parallel share a value and any of them may finish last. The count is exact, because the value graph is acyclic.
 
-Bacon, Cheng and Rajan ("A Unified Theory of Garbage Collection," OOPSLA 2004) showed that tracing and reference counting compute the same thing, tracing as a least fixed point and reference counting as a greatest one, and that they differ only on cycles: reference counting cannot reclaim cyclic garbage. A Zed value graph has no cycles, so reference counting is exact, and a tracing collector would find nothing the counts miss. A node's readiness to run and its readiness to be released are two counts, one over its incoming edges and one over its outgoing edges: a node may run when all its inputs exist, and may be released when all its readers are done.
+Bacon, Cheng and Rajan ("A Unified Theory of Garbage Collection," OOPSLA 2004) showed that tracing and reference counting compute the same thing, tracing as a least fixed point and reference counting as a greatest one. They also showed that the two differ only on cycles: reference counting cannot reclaim cyclic garbage. A Zed value graph has no cycles, so reference counting is exact, and a tracing collector would find nothing the counts miss.
 
-Cyclic data, such as a graph with cycles or a doubly linked list, is held either as a graph of identifiers (an edge holds the IDs of its ends) or in an arena whose nodes are all freed together. Zed has no tracing collector and no cycle collector.
+A node's readiness to run and its readiness to be released are two counts, one over its incoming edges and one over its outgoing edges. A node may run when all its inputs exist, and may be released when all its readers are done.
+
+Cyclic data, such as a graph with cycles or a doubly linked list, is held in one of two ways: as a graph of identifiers (an edge holds the IDs of its ends), or in an arena whose nodes are all freed together. Zed has no tracing collector and no cycle collector.
 
 ### Why garbage collection is not enough
 
 - **It does not prevent leaks.** A tracing collector frees only unreachable objects, so a reference the program still holds but will never use again keeps its object alive. Clearing such references by hand is manual memory management under another name. In Zed, a value is released right after its last use, even while the scope that defined it is still active, so a name that is never read again keeps nothing alive.
-- **It does not choose the representation for you.** In garbage-collected languages the programmer still picks the container (such as a list, an array or a hash table), and the collector only reclaims it. In Zed, you write the value, `sq = for i in 0..<n { i * i };`, and the compiler chooses how to represent it, or fuses it away.
+- **It does not choose the representation for you.** In garbage-collected languages you still pick the container (such as a list, an array or a hash table), and the collector only reclaims it. In Zed, you write the value, `sq = for i in 0..<n { i * i };`, and the compiler chooses how to represent it, or fuses it away.
 - **It costs memory.** Hertz and Berger ("Quantifying the Performance of Garbage Collection vs. Explicit Memory Management," OOPSLA 2005) found that "with five times as much memory, an Appel-style generational collector with a non-copying mature space matches the performance of reachability-based explicit memory management. With only three times as much memory, the collector runs on average 17% slower than explicit memory management. However, with only twice as much memory, garbage collection degrades performance by nearly 70%."
-- **It costs pause time or cores.** In 2010, pauses of many seconds on large heaps were common. Modern JVM collectors such as ZGC and Shenandoah keep pauses under a millisecond by running concurrently with the program, which costs CPU time (collector threads on other cores, and barriers in the program's own code) and extra memory headroom.
+- **It costs pause time or cores.** In 2010, pauses of many seconds on large heaps were common. Modern JVM collectors such as ZGC and Shenandoah keep pauses under a millisecond by running concurrently with the program. That costs CPU time (collector threads on other cores, and barriers in the program's own code) and extra memory headroom.
 
 ### Memory and recomputation are one decision
 
-Every value computed inside the program is immutable and can be recomputed from its inputs, so dropping one discards work without losing state. Memory management becomes a choice, made by the scheduler from the cost model, between keeping a value and recomputing it from its nearest kept ancestors. The same analysis that finds cheap places to release memory also finds cheap places to write checkpoints.
+Every value computed inside the program is immutable and can be recomputed from its inputs, so dropping one discards work but loses no state. Memory management then becomes a choice, made by the scheduler from the cost model: keep a value, or recompute it from its nearest kept ancestors. The same analysis that finds cheap places to release memory also finds cheap places to write checkpoints.
 
 ## Optimizing the parallel plan
 
 - **Partitioning by cost.** Where it can, the compiler derives the cost of functions and subgraphs, and it chooses grain size and a strategy for each region from a fixed catalog: static list scheduling where costs are tightly bounded, work stealing where they depend on the data, vectorization, flattening of nested parallelism for GPUs, and pipelines whose queue sizes are derived from the graph.
-- **Switching methods by input size, never by racing them.** Where two methods give identical output with different scaling, the compiler can switch between them at a measured input size, and both sides of the switch are tested. Zed never runs two methods at once and takes the first to finish, since that would make which method ran depend on timing.
-- **Associativity.** An associative reduction can be split into a tree, `((a + b) + (c + d)) + ((e + f) + (g + h))`, whose subtrees run in parallel; threads can also fold separate parts of a collection and combine the partial results. A loop can become a parallel scan the same way when the composition of its step functions has a compact form, as for a step that is affine over a semiring such as `(max, +)`.
-- **Commutativity.** A commutative and associative reduction can also combine values in any order, as they arrive. The checker establishes that this is safe by proving the operator's laws, so the programmer does not have to. Where the checker cannot prove them, a reduction that needs them is rejected, except that a floating-point reduction runs on one fixed tree. (Data Parallel Haskell's `foldP` offered a parallel fold in 2010, but the programmer had to guarantee associativity and call a special function.)
-- **Floating point.** Floating-point addition is not associative, so a parallel sum split differently on different core counts can give different results. By default, every floating-point reduction in Zed uses a canonical tree whose shape depends only on the number of values, never on the number of cores, so the result is bit-identical at any core count. The `compensated` policy (Neumaier's compensated summation on the same tree) gives more accuracy for about 1.5 times the cost; `unordered` gives up determinism for speed, and the result's type records that choice.
+- **Switching methods by input size, never by racing them.** Where two methods give identical output with different scaling, the compiler can switch between them at a measured input size, and both sides of the switch are tested. Zed never runs two methods at once and takes the first to finish, since then which method ran would depend on timing.
+- **Associativity.** An associative reduction can be split into a tree, `((a + b) + (c + d)) + ((e + f) + (g + h))`, whose subtrees run in parallel. Threads can also fold separate parts of a collection and combine the partial results. A loop can become a parallel scan the same way when the composition of its step functions has a compact form, as for a step that is affine over a semiring such as `(max, +)`.
+- **Commutativity.** A commutative and associative reduction can also combine values in any order, as they arrive. The checker establishes that this is safe by proving the operator's laws, so you do not have to. Where the checker cannot prove them, a reduction that needs them is rejected, except that a floating-point reduction runs on one fixed tree. (Data Parallel Haskell's `foldP` offered a parallel fold in 2010, but the programmer had to guarantee associativity and call a special function.)
+- **Floating point.** Floating-point addition is not associative, so a parallel sum split differently on different core counts can give different results. By default, every floating-point reduction in Zed uses a canonical tree whose shape depends only on the number of values, never on the number of cores, so the result is bit-identical at any core count. The `compensated` policy (Neumaier's compensated summation on the same tree) gives more accuracy for about 1.5 times the cost. `unordered` gives up determinism for speed, and the result's type records that choice.
 - **Fusion.** Adjacent operations are fused into one loop: `words.map(w -> w.len) >< max` never builds the list of lengths.
-- **Memoization on request.** `@memoized` before a function caches its results by argument, and the build fails if two calls with the same arguments could give different results (for example, because the function reads a port). Each memoization table lives in an arena that is freed when the evaluation marked `@memoizationArena` above it ends, or when `main` ends if no such mark is written.
+- **Memoization on request.** `@memoized` before a function caches its results by argument. The build fails if two calls with the same arguments could give different results (for example, because the function reads a port). Each memoization table lives in an arena that is freed when the evaluation marked `@memoizationArena` above it ends, or when `main` ends if no such mark is written.
 - **Evaluation on demand.** An infinite source works when only a finite part is read: `firstPrime = (for i in n.. { i }).where(isPrime).first;` tests only as many numbers as it needs.
 - **Partial evaluation.** An expression whose inputs are all known at compile time is evaluated then, by the same evaluator that runs the program.
 
 ## Waves and determinism
 
-After the 2012 article, a reader, Dan Pologea, raised a point in the comments. In the DAG example above, `a` feeds `b` and `c`, and both feed `e`. If the graph runs as a pipeline over a stream of inputs, perhaps across machines, `e` must combine the `b` and the `c` that came from the same `a`. If one value is delayed, reordered or lost, and values are matched by arrival order, `e` silently combines the wrong pair. As he put it, "we need to preserve the waves (i.e. all the outputs produced at the same 'time')".
+After the 2012 article, a reader, Dan Pologea, raised a point in the comments. In the DAG example above, `a` feeds `b` and `c`, and both feed `e`. Suppose the graph runs as a pipeline over a stream of inputs, perhaps across machines. Then `e` must combine the `b` and the `c` that came from the same `a`. If one value is delayed, reordered or lost, and values are matched by arrival order, `e` silently combines the wrong pair. As he put it, "we need to preserve the waves (i.e. all the outputs produced at the same 'time')".
 
-The 2012 reply, that blocking is needed only where paths converge, answered only half the question. Zed never matches values by arrival order. Every value has a *keypath*: the input, step and element that produced it. Where paths converge, values are paired by keypath. Inputs that enter the program together form a *wave*; each wave's results are committed together, so a reader sees all of a wave's effects or none of them. This gives three properties:
+The 2012 reply, that blocking is needed only where paths converge, answered only half the question. Zed never matches values by arrival order. Every value has a *keypath*: the input, step and element that produced it. Where paths converge, values are paired by keypath. Inputs that enter the program together form a *wave*. Each wave's results are committed together, so a reader sees all of a wave's effects or none of them. This gives three properties:
 
 - **Deterministic parallelism.** Except for the few sources of nondeterminism that the language definition lists, among them the arrival order of input at ports and `unordered` reductions, the same inputs give bit-identical outputs at any core count.
-- **Incremental and reactive execution.** No value is ever overwritten, and every read of a changing quantity names its step, so when an input changes, only its dependents are recomputed, with the same result as a full recomputation. A user interface, a spreadsheet and a build system are then ordinary programs that update as their inputs change.
+- **Incremental and reactive execution.** No value is ever overwritten, and every read of a changing quantity names its step. So when an input changes, only its dependents are recomputed, with the same result as a full recomputation. A user interface, a spreadsheet and a build system are then ordinary programs that update as their inputs change.
 - **Provenance and time travel.** The inputs of every value are known, so you can trace any value back to the program's inputs, and a debugger can step backward as well as forward.
 
 ## The five challenges of parallelism
 
-*The Future of Computing Performance* (p. 82) lists five challenges: finding independent operations, communicating between them, preserving locality, synchronizing them, and balancing the load. Zed answers the first and fourth directly: independent operations are those with no directed path between them, and synchronization happens only where paths converge. (In the 2012 reply to Dan Pologea: blocking happens "vertically" in the DAG, at points of convergence, and no locking is needed "in the horizontal direction.") The other three, communication, locality and load balancing, remain scheduling problems, but the compiler has more to work with: where it can, it derives the cost of nodes and edges as functions of input sizes, and the algebra of the operators says which regroupings are allowed.
+*The Future of Computing Performance* (p. 82) lists five challenges: finding independent operations, communicating between them, preserving locality, synchronizing them, and balancing the load. Zed answers the first and fourth directly. Independent operations are those with no directed path between them, and synchronization happens only where paths converge. (In the 2012 reply to Dan Pologea: blocking happens "vertically" in the DAG, at points of convergence, and no locking is needed "in the horizontal direction.") The other three, communication, locality and load balancing, remain scheduling problems. But the compiler has more to work with: where it can, it derives the cost of nodes and edges as functions of input sizes, and the algebra of the operators says which regroupings are allowed.
 
 ## What this addresses
 
@@ -266,18 +270,4 @@ If the dependency graph of every program is a DAG known at compile time, and eve
 
 ## Conclusion
 
-Zed requires a program's dependency graph to be readable from its source, which it achieves by removing the "current value" of a variable. The graph defines a partial order from which the compiler derives both a parallel schedule and a plan for allocating and releasing memory. By tracking the algebra of operators and the cost of functions, Zed can parallelize code that looks serial and choose its partitioning by input size. By making time explicit, with generations and waves in place of "now," Zed also makes the same programs deterministic, incremental and traceable. Parallelism, memory management, determinism, incremental execution, provenance and the absence of data races and of deadlocks inside a program all rest on one object, the program's value-dependency graph.
-
-## Related
-
-- Fortress programming language
-- Static single assignment form (SSA) and single-assignment languages: SISAL, pH (parallel Haskell) and Id, with its I-structures
-- Array and data-parallel programming: ZPL, Data Parallel Haskell, NESL, Java's `ParallelArray` and parallel streams
-- Go's channels
-- Dataflow programming: "Advances in Dataflow Programming Languages" (2004 review); "A history of data-flow languages" (1994); "Structured data-flow programming" (1982); CAJOLE (1981); Intel Concurrent Collections (CnC)
-- Flow-based programming
-- Dataflow systems: MapReduce, Spark, Flink, Beam, TensorFlow
-- D. Bacon, P. Cheng, V. Rajan, "A Unified Theory of Garbage Collection" (OOPSLA 2004)
-- M. Hertz, E. Berger, "Quantifying the Performance of Garbage Collection vs. Explicit Memory Management" (OOPSLA 2005)
-- P. Graham, "Frighteningly Ambitious Startup Ideas" (2012)
-- S. H. Fuller, L. I. Millett (Eds.), *The Future of Computing Performance: Game Over or Next Level?* (National Academies Press, 2010)
+Zed requires a program's dependency graph to be readable from its source, and it gets there by removing the ability to read the current value of a variable. The graph defines a partial order. From it, the compiler derives both a parallel schedule and a plan for allocating and releasing memory. By tracking the algebra of operators and the cost of functions, Zed can parallelize code that looks serial and choose its partitioning by input size. By making time explicit, with generations and waves in place of a single shared present, Zed also makes the same programs deterministic, incremental and traceable. Parallelism, memory management, determinism, incremental execution, provenance, and the absence of data races and of deadlocks inside a program all rest on one object: the program's value-dependency graph.

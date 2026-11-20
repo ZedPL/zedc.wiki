@@ -33,7 +33,7 @@ This page argues two things. The sufficiently smart compiler can be built if a l
 1. **Automatic parallelization.** Scheduling work across processors becomes the system's job, as garbage collection made reclaiming memory the system's job. The only sequencing in a program is data dependency.
 2. **The classic bugs cannot be written.** Data races, deadlocks inside the program, null dereference, use before initialization, and unhandled failures (such as division by zero or out-of-bounds indexing) cannot be expressed in the language.
 3. **Parallelization by algebra.** Where the checker proves the properties of an operator (associativity, commutativity, identity elements), the compiler regroups and reorders computations. That lets it parallelize code that looks serial, such as a fold.
-4. **One source for many machines.** Where it can, the compiler derives the cost of each computation as a function of its input sizes, so it can choose how to split the work for the machine at hand. One program compiles to multicore CPUs, WebAssembly, GPUs, clusters of machines and hardware synthesis.
+4. **One source for many machines.** Where it can, the compiler derives the cost of each computation as a function of its input sizes, so it can choose how to split the work for the machine at hand. One program compiles to multicore CPUs, WebAssembly, GPUs and clusters of machines, and a program whose every part has a static schedule also compiles to hardware synthesis.
 5. **Precise memory management.** There is no manual `malloc`/`free` and no tracing garbage collector. Memory is allocated when a value is about to be computed and released when its last reader is done, as read off the edges of the dependency graph.
 6. **Deterministic results.** By default, the same inputs give bit-identical outputs at any core count, floating point included.
 7. **Incremental execution.** When an input changes, only what depends on it is recomputed, and the result is the same as recomputing from scratch.
@@ -98,7 +98,7 @@ That is a natural way to write the code. But `++` is not atomic, so splitting th
 hist = for n in 0..=maxLen { words.where(w -> w.len == n).count };
 ```
 
-Run as written, that reads `words` once per bucket. Zed's compiler proves it equal to the one-pass group-and-count shown below, and it plans both the same way.
+Run as written, that reads `words` once per bucket. On every length that some word has, Zed's compiler proves it equal to the one-pass group-and-count shown below, and the plans for the two agree on those lengths. The two differ only in that this form also lists the lengths with no words, as 0.
 
 For imperative code in general, deciding which parts can safely run in parallel is undecidable. Compilers handle restricted cases, with techniques such as auto-vectorization and polyhedral loop optimization.
 
@@ -211,10 +211,10 @@ Many properties follow from that:
 
 - **Values, not places.** A node of the graph is a value. It cannot be read until it is complete, and it never changes after that. A value is never read while it is being written, whether one writer produces it or a reducer combines many pushes into it. There are no mutable places, so data races cannot occur. Change is the arrival of new values at new steps; old values are not overwritten.
 - **The graph gives the available parallelism.** Two nodes with no directed path between them can be computed in parallel.
-- **No deadlocks inside a program.** A deadlock needs a cycle of waits, and the value graph has no cycles. Queues between parts of a program are not an exception. Only a queue at a port, where the program meets the outside world, can have an overflow policy or make its writer wait. The compiler derives the size of every queue inside the program from the dependency graph, so its writer never waits on it, and a program whose dependency graph the compiler cannot determine does not compile. A bound written on a queue inside the program is only checked against that derived size. A program can still wait on the outside world. (The 2012 article missed the queue case.)
+- **No deadlocks inside a program.** A deadlock needs a cycle of waits, and the value graph has no cycles. Queues between parts of a program are not an exception. Only a queue at a port, where the program meets the outside world, can have an overflow policy or make its writer wait. The compiler derives the size of every queue between two parts of the program from the dependency graph, so its writer never waits on it, and a program whose graph or queue sizes the compiler cannot determine does not compile. A bound written on such a queue is only checked against that derived size. A queue written and read inside one loop or recursion is state the loop carries: it cannot block, and the checker must prove that it does not grow without bound. A program can still wait on the outside world. (The 2012 article missed the queue case.)
 - **No uninitialized reads.** An operation is not scheduled until the values it reads are complete.
 - **Precise memory management.** The graph determines when each value is allocated and released: statically where the last reader is known at compile time, and by exact reference counting otherwise.
-- **Visible dead code.** Values that reach no output are pruned and never computed, though a port operation still runs where it is reached. A name bound in a block that nothing reads is a compile error, so dead code does not hide.
+- **Visible dead code.** Values that reach no output are pruned and never computed, though a port write, a port read that is not safe to repeat, a process start or a call of foreign code that keeps state still runs where it is reached. A name bound in a block that nothing reads is a compile error, so dead code does not hide.
 - **Streaming.** The pruned graph is a pipeline through which data flows from inputs to outputs. So the same code can process a batch or, where no step needs the whole input, an endless stream of events.
 
 This is related to dataflow programming. But Zed keeps its restriction narrow while still giving these guarantees, so Zed code looks like ordinary code: names, assignments, loops, `if` and function calls.
@@ -243,9 +243,9 @@ The compiler then chooses whether to evaluate each edge by push or by pull:
 
 Dynamic programming shows both. A table filled forward row by row (push) and a memoized recursion from the requested entry (pull) are the same recurrence run in two directions.
 
-`if` behaves differently in the two directions. In pull, `if` uses only the branch it selects. The other branch may be started early on a spare core, but its result is discarded, and a branch that is not proved to end, or that writes to a port, is never started early. In push, a value is pushed to one target, to another, or nowhere, so a target may receive no value, one, or several. Such a target is a collection of zero or more values. It is complete, and only then readable, once all its sources have finished.
+`if` behaves differently in the two directions. In pull, `if` uses only the branch it selects. The other branch may be started early on a spare core, but its result is discarded, and a branch is never started early if it is not proved to end, writes to a port, reads a port whose reads are not safe to repeat, starts a process, or calls foreign code that keeps state. In push, a value is pushed to one target, to another, or nowhere, so a target may receive no value, one, or several. Such a target is a collection of zero or more values. It is complete, and only then readable, once all its sources have finished.
 
-One rule makes this safe. A push is legal if the compiler proves that different writers write different keys, or if the target declares a reducer that combines several values for one key. The pushed values have no natural order, so the checker must prove the reducer associative and commutative, and it then combines values in any order and grouping, as they arrive. An operator that is associative but not commutative, such as string concatenation, is used with `><` over an ordered collection instead, and combines values in that collection's order. By default, no result depends on the order in which values *arrive*. Reduction is the only place in Zed where pushed values merge, so the compiler handles all merging the same way.
+One rule makes this safe. A push is legal if the compiler proves that different writers write different keys, or if the target declares a reducer that combines several values for one key. Pushed values are keyed by where they came from, and those keys have no natural order, so the checker must prove the reducer associative and commutative, and it then combines values in any order and grouping, as they arrive. An operator that is associative but not commutative, such as string concatenation, is used with `><` over an ordered collection instead, and combines values in that collection's order. By default, no result depends on the order in which values *arrive*. Reduction is the only place in Zed where pushed values merge, so the compiler handles all merging the same way.
 
 Pushing values to keys and reducing each key is how MapReduce works. Over a DAG, pushes and reductions turn a program's collection work into a pipeline of fine-grained map and reduce stages, with no separate framework.
 
@@ -266,7 +266,7 @@ countDown(positional n: int[0..]) = if n == 0 { 0 } else { countDown(n - 1) + 1 
 halve(positional n: int) = if n == 0 { 0 } else { halve(n - 2) + 1 };
 ```
 
-A finite timeout on `main` proves that the run ends.
+A finite `@timeout` on `main` proves that the run stops by its deadline, and the warning notes this. But a run stopped by the deadline ends as a fault with no value, so `--total` still rejects the definition.
 
 The 2010 article said Flow had no stack. That still holds for the meaning of a program: calls and recursion expand subgraphs, and nothing in a program's meaning depends on a call stack. The generated code may still use the machine stack for calls where that is cheapest. Memory release, however, follows last use rather than stack order: a value is released when its last reader is done.
 
@@ -307,18 +307,18 @@ pageFor(positional text: Utf8String) {
 
 ### Memory and recomputation are one decision
 
-Every value computed inside the program is immutable and can be recomputed from its inputs, so dropping one discards work but loses no state. (One exception: an `unordered` reduction, once read, is recomputed only with the grouping it first used, so it cannot give a second value.) Memory management then becomes a choice, made by the scheduler from the cost model: keep a value, or recompute it from its nearest kept ancestors. The same analysis that finds cheap places to release memory also finds cheap places to write checkpoints.
+Every value computed inside the program is immutable and can be recomputed from its inputs, so dropping one discards work but loses no state. (One exception: an `unordered` reduction, once read, is recomputed only with the grouping it first used, so it cannot give a second value.) Memory management then becomes a choice, made by the scheduler from the cost model: keep a value, or recompute it from its nearest kept ancestors. One analysis of the graph finds the cheap places to write checkpoints, to cache results, and to split memory into arenas. Below, the second pass needs `hi` from the first, so the two passes cannot be fused into one:
 
 ```zed
 sq = for i in 0..<n { i * i };
-a = sq >< (+);
-b = sq >< max else 0;   // the scheduler keeps sq for both reads, or computes it twice, by cost
+hi = sq >< max else 0;
+hits = sq.where(x -> x == hi).count;   // the scheduler keeps sq for this pass, or recomputes it, by cost
 ```
 
 ## Optimizing the parallel plan
 
 - **Partitioning by cost.** Where it can, the compiler derives the cost of functions and subgraphs and chooses the grain size from it. For each region it picks a strategy from a fixed catalog: static list scheduling where costs are tightly bounded, work stealing where they depend on the data, vectorization, flattening of nested parallelism for GPUs, and pipelines whose queue sizes are derived from the graph.
-- **Switching methods by input size, never by racing them.** Where two methods give identical output with different scaling, the compiler can switch between them at the input size where their derived cost formulas cross, never at a size found by timing them, and both sides of the switch are tested. Zed never runs two different methods at once and takes the first to finish, since then which method ran would depend on timing.
+- **Switching methods by input size, never by racing them.** Where two methods give identical output with different scaling, the compiler can switch between them at the input size where their derived cost formulas cross, never at a size found by timing them, and both sides of the switch are tested. The one exception is an `@equivalent` switch the program writes between two functions proved equal: its switch size may be tuned from timings on each target, and the tuned size is written beside the source, so the build stays reproducible. Zed never runs two different methods at once and takes the first to finish, since then which method ran would depend on timing.
 - **Associativity.** An associative reduction can be split into a tree, `((a + b) + (c + d)) + ((e + f) + (g + h))`, whose subtrees run in parallel. Threads can also fold separate parts of a collection and combine the partial results. A loop can become a parallel scan the same way when the composition of its step functions has a compact form, as for a step that is affine over a semiring such as `(max, +)`.
 - **Commutativity.** A commutative and associative reduction can also combine values in any order, as they arrive. The checker establishes that this is safe by proving the operator's laws, so you do not have to. Where the checker cannot prove them, a reduction that needs them is rejected. A floating-point reduction instead runs on one fixed tree, and `>< op tree` asks for that tree on any type where `op` is total. (Data Parallel Haskell's `foldP` offered a parallel fold in 2010, but the programmer had to guarantee associativity and call a special function.)
 - **Floating point.** Floating-point addition is not associative, so a parallel sum split differently on different core counts can give different results. By default, every floating-point reduction in Zed uses a canonical tree whose shape depends only on the number of values, never on the number of cores, so the result is bit-identical at any core count. The `compensated` policy (Neumaier's compensated summation on the same tree) gives more accuracy for about 1.5 times the cost. `unordered` gives up determinism for speed, and the result's type records that choice.
@@ -348,7 +348,7 @@ Inputs that enter the program together form a *wave*. Inside the program, each w
 
 - **Deterministic parallelism.** The same inputs give bit-identical outputs at any core count, except for a short, fixed list of sources of nondeterminism, such as the arrival order of input at ports and `unordered` reductions.
 - **Incremental and reactive execution.** No value is ever overwritten, and every read of a changing quantity names its step. So when an input changes, only its dependents are recomputed, with the same result as a full recomputation. A user interface, a spreadsheet and a build system are then ordinary programs that update as their inputs change.
-- **Provenance and time travel.** The immediate inputs of every value are known, so you can trace any value back to the program's inputs, and a debugger can step backward as well as forward. A reduction's result names the collection it reduced rather than each element. The full chain back to the inputs is kept where it is asked for, such as for failures and in debugging.
+- **Provenance and time travel.** The immediate inputs of every value are known, so you can trace any value back to the program's inputs, and a debugger can step backward as well as forward. A reduction's result names the level it collapsed rather than each element. The full chain back to the inputs is kept where it is asked for, such as for failures and in debugging.
 
 ## The five challenges of parallelism
 
@@ -375,7 +375,7 @@ The problems this solves:
 
 - **The multicore dilemma:** computation is scheduled in parallel by the partial order of the graph, with grain size chosen by the cost model.
 - **Data races:** the graph orders values, not variables, so no read depends on timing.
-- **Deadlocks inside a program:** the graph has no cycles, and queues inside a program have derived sizes, so a program can wait only on the outside world.
+- **Deadlocks inside a program:** the graph has no cycles, queues between parts of a program have derived sizes, and state carried by a loop cannot block, so a program can wait only on the outside world.
 - **Nondeterministic results:** outputs are bit-identical at any core count, floating point included, apart from the short, fixed list of sources of nondeterminism above.
 - **Uninitialized memory:** no operation is scheduled before the values it reads are complete.
 - **Manual memory management, dangling pointers, double frees and leaks of unreachable memory:** each value is released exactly once, after its last reader finishes, and never while a reader remains. Cyclic data in an arena is freed with the arena.

@@ -28,7 +28,7 @@ The rest of the language rules out common programming mistakes at compile time, 
 - [Calling foreign code](#calling-foreign-code) - At a call into C, a null or misaligned pointer has a defined result, and a foreign library can run in its own process or sandbox.
 - [Grammars](#grammars) - One grammar on a struct gives both its parser and its printer; printing and then parsing gives back the same value.
 - [Symbolic math and differentiation](#symbolic-math-and-differentiation) - A function can be read as a formula, then simplified, differentiated or integrated, with each step checked by the proof kernel.
-- [Targets](#targets) - One program compiles to multicore CPUs, WebAssembly, GPUs, clusters, hardware synthesis and microcontrollers.
+- [Targets](#targets) - One program compiles to multicore CPUs, WebAssembly, GPUs, clusters and microcontrollers, and to hardware synthesis where every part has a static schedule.
 - [What Zed leaves out](#what-zed-leaves-out) - Zed has no classes, no dependent types, no effect annotations and no fixed lazy or strict evaluation.
 
 ## Solving the multicore dilemma
@@ -515,7 +515,7 @@ At a corner or a tie, such as `abs` at 0, the result is `#notDifferentiable(at: 
 
 ## Targets
 
-Zed compiles one program to native code for multicore CPUs, to WebAssembly, to GPUs, to clusters of machines, to hardware synthesis and to microcontrollers. One intermediate representation carries what each target needs. The native targets are Linux, macOS and Windows on x86-64 and ARM64, and Linux on RISC-V. The compiler itself also runs in a browser.
+Zed compiles one program to native code for multicore CPUs, to WebAssembly, to GPUs, to clusters of machines and to microcontrollers, and a program whose every part has a static schedule also compiles to hardware synthesis. One intermediate representation carries what each target needs. The native targets are Linux, macOS and Windows on x86-64 and ARM64, and Linux on RISC-V. The compiler itself also runs in a browser.
 
 A program can be split across machines at edges of its dependency graph. The compiler generates the messages between the parts from their types, so a client and a server are one program:
 

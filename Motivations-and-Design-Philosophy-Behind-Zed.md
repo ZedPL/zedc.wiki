@@ -25,7 +25,7 @@ The rest of the language aims to rule out common programming mistakes at compile
 - [Calling foreign code](#calling-foreign-code) - At a call into C, a null or misaligned pointer has a defined result, and a foreign library can run in its own process or sandbox.
 - [Error messages that show the fix](#error-messages-that-show-the-fix) - Each error names its cause, shows how it reached the site, and offers fixes written as code that the checker has accepted.
 - [Tests in the language](#tests-in-the-language) - Tables of inputs and outputs sit next to the code they test, and a test can replace any port.
-- [Grammars](#grammars) - One grammar on a struct gives both its parser and its printer, and the checker ensures that printing then parsing gives back the same value.
+- [Grammars](#grammars) - One grammar on a struct gives both its parser and its printer; printing and then parsing gives back the same value.
 - [Symbolic math and differentiation](#symbolic-math-and-differentiation) - Planned: functions can be read as symbolic expressions to expand and differentiate.
 - [What Zed leaves out](#what-zed-leaves-out) - Zed has no classes, no dependent types, no effect annotations and no fixed lazy or strict evaluation.
 - [Targets](#targets) - Version 1 targets multicore CPUs and WebAssembly; GPUs, clusters and hardware synthesis come later.
@@ -96,7 +96,7 @@ sim = loop {
 };
 ```
 
-The loop as a whole is a value: `sim.pos` is the final position, `sim::frames` is the history of every step, and `sim::len` is the number of steps. The compiler infers how much history the program reads and keeps only that, so when nothing reads `sim::frames` and the body reads only the current and next step of each variable, the loop runs in constant space. At step `i`, the body can also read `x[i-k]`, the value of `x` from `k` steps earlier.
+The loop as a whole is a value: `sim.pos` is the final position, `sim::frames` is the history of every step, and `sim::len` is the number of steps. The compiler infers how much history the program reads and keeps only that, so when nothing reads `sim::frames` and the body reads only the current and next step of each variable, the loop stores only those two steps. At step `i`, the body can also read `x[i-k]`, the value of `x` from `k` steps earlier.
 
 ## Types are sets of values
 
@@ -110,7 +110,7 @@ Values of recursive types are folded with `.fold`, which passes the folding func
 
 ## Units of measure
 
-A value can carry a unit of measure, and the checker ensures units match. Units are inferred, so most code needs no unit annotations. Conversion factors are exact, and kinds of quantity such as torque and energy stay distinct even though both are measured in newton-meters. Temperature readings are handled as points on a scale, not as differences:
+A value can carry a unit of measure, and the checker ensures units match. Units are derived through arithmetic, and a function written without units, such as `sq(x) = x * x`, works with any unit, taking a value in `u` to one in `u²`. Conversion factors are exact, and kinds of quantity such as torque and energy stay distinct even though both are measured in newton-meters. Temperature readings are handled as points on a scale, not as differences:
 
 ```zed
 noon = 20.0f64 with units("°C");
@@ -124,7 +124,7 @@ Values in different units of the same kind of quantity can be compared, so 7 bit
 
 ## Facets
 
-Units are one *facet*, a property attached to a value's type. Others include taint (whether a value came from untrusted input or holds a secret), order (the order in which a collection's entries are read), and `inexact` (whether a floating-point value may have been rounded). Facets are checked by one mechanism instead of separate type systems. Dropping a facet must be explicit, and the compiler checks it:
+Units are one *facet*, a property attached to a value's type. Others include taint (whether a value came from untrusted input or holds a secret), order (how the values of a key type are sorted, for example, in descending order), and `inexact` (whether a floating-point value may have been rounded). Facets are checked by one mechanism instead of separate type systems. Dropping a facet must be explicit, and the compiler checks it:
 
 ```zed
 n = 1200 with units("m");
@@ -166,7 +166,7 @@ Where it can, the compiler derives each function's cost in terms of its input si
 
 ## Partial evaluation replaces macros
 
-An expression whose inputs are all known at build time is evaluated then, by the same evaluator that runs the program. Constants, specialized code, serializers and code that inspects types (`T::shape`) all come from this one mechanism, so Zed has no macros, templates or separate compile-time language. The build sets no limit on how many steps it evaluates. This evaluator is separate from the checker, which never runs the program's code. A program can also compile code at run time with `compile`.
+An expression whose inputs are all known at build time is evaluated then, by the same evaluator that runs the program. Constants, specialized code, serializers and code that inspects types (`T::shape`) all come from this one mechanism, so Zed has no macros, templates or separate compile-time language. An evaluation that exceeds the build's budgets is left until run time, when it gives the same value. This evaluator is separate from the checker, which never runs the program's code. A program can also compile code at run time with `compile`.
 
 ## Ports are the only outside world
 
@@ -189,7 +189,7 @@ A database table can be a typed map whose type comes from its SQL schema, and a 
 
 ## Incremental and live programs
 
-No value is ever overwritten, so when an input changes, only the values that depend on it are recomputed, and the result is the same as recomputing everything. A user interface, a spreadsheet and a build system are ordinary Zed programs that update as their inputs change. Every value has a *keypath* (the input, step and element that produced it), so a program can trace any value back to where it came from, and a debugger can step backward in time by recomputing values that were not kept. Tools for editing a running program are planned.
+No value is ever overwritten, so when an input changes, only the values that depend on it are recomputed, and the result is the same as recomputing everything. A user interface, a spreadsheet and a build system are ordinary Zed programs that update as their inputs change. Every value has a *keypath* (the input, step and element that produced it), so a program can trace any value back to where it came from, and a debugger can step backward in time. Tools for editing a running program are planned.
 
 ## Secrets and untrusted input
 
@@ -201,7 +201,7 @@ type SecretByte = u8 with taint(#secret);
 
 ## Calling foreign code
 
-At Zed's boundary with C, a misaligned pointer stops the program with a fixed exit status, and a null pointer where the type allows none gives `#invalid`. What no read can check, such as a length field larger than its allocation, is part of the foreign declaration's stated assumptions, which the build lists. Each pointer passed to C specifies which side releases it, and the floating-point environment is restored after the call returns. A foreign library can run in a separate process (`isolate: true`), turning a crash in the library into a value such as `#signal`, and can be confined by an operating-system sandbox with `restrict`. Zed code can also be exported to C with a generated header.
+At Zed's boundary with C, a misaligned pointer stops the program with a fixed exit status, and a null pointer where the type allows none gives `#invalid`. What no read can check, such as the layout of a foreign struct, is part of the foreign declaration's stated assumptions, which the build lists. An argument is lent to C only for the call unless its declaration says that C keeps it. A pointer that C returns is copied unless its type names the function that releases it. The floating-point environment is restored after the call returns. A foreign library can run in a separate process (`isolate: true`), turning a crash in the library into a value such as `#signal`, and can be confined by an operating-system sandbox with `restrict`. Zed code can also be exported to C with a generated header.
 
 ## Error messages that show the fix
 
@@ -223,7 +223,7 @@ Any port can be replaced in a test. `zedc cover` reports each branch as reached 
 
 ## Grammars
 
-One grammar declaration on a struct gives both a parser and a printer for it. Because both come from one declaration, and the checker verifies that no two alternatives of the grammar can print the same text, printing then parsing gives back the same value.
+One grammar declaration on a struct gives both a parser and a printer for it, and printing a value and then parsing the text gives back the same value. This requires the text printed by each alternative to parse back to that alternative. The checker verifies this where it can, and the build reports where the checker cannot.
 
 ## Symbolic math and differentiation
 

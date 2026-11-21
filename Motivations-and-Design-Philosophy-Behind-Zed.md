@@ -22,7 +22,7 @@ This page walks through the ideas that distinguish Zed, starting with the ones t
 - [Tests in the language](#tests-in-the-language) - Input-output tables sit right on the functions they test, coverage comes from the checker's own scopes, and mutation testing reveals what both tests and laws miss.
 - [Units of measure and facets](#units-of-measure-and-facets) - Physical units, temperature scales, and distinct kinds of quantity are checked at compile time through facets, the same mechanism that handles taint, sort order, and rounding.
 - [Secrets, untrusted input, and dependencies](#secrets-untrusted-input-and-dependencies) - Taint tracks untrusted inputs across every branch, `@cryptosafe` checks secret-handling code down to the machine instructions and wipes secrets on return, and imports are hash-pinned with explicit capability grants.
-- [Weaknesses that cannot occur in Zed](#weaknesses-that-cannot-occur-in-zed) - Out-of-bounds access, use after free, null, integer overflow, data races, type confusion, shell injection, unsafe deserialization, and format strings cannot be written in Zed, measured against MITRE's CWE list and the OWASP Top 10.
+- [Vulnerabilities that cannot occur in Zed](#vulnerabilities-that-cannot-occur-in-zed) - Out-of-bounds access, use after free, null, integer overflow, data races, type confusion, shell injection, unsafe deserialization, and format strings cannot be written in Zed, measured against MITRE's CWE list and the OWASP Top 10.
 - [Types are sets of values](#types-are-sets-of-values) - Types combine with union, intersection, and difference, subtyping is set inclusion, and structs can state laws over their fields.
 - [Partial evaluation replaces macros](#partial-evaluation-replaces-macros) - One evaluator handles build time and run time alike, replacing macros, templates, and separate compile-time languages.
 - [Algebra under the syntax](#algebra-under-the-syntax) - Category theory and abstract algebra govern the compiler's rules, e-graph optimizer, and certificate checker while staying out of the surface syntax.
@@ -409,7 +409,7 @@ Third-party libraries are constrained by content addressing and explicit capabil
 import geometry.shapes @hash("…");
 ```
 
-## Weaknesses that cannot occur in Zed
+## Vulnerabilities that cannot occur in Zed
 
 MITRE's Common Weakness Enumeration (CWE List Version 5.0, October 2026) names 955 kinds of weakness that lead to security flaws, and the OWASP Top 10:2025 groups the risks of web applications into ten categories ranked by how often they occur and how much harm they do. Excluding the entries about hardware, deployment, and development process, none of which a programming language controls, 434 entries concern what a program does. Of those, 166 describe code that cannot be written in Zed at all. Another 81 can occur only where the code uses an explicit escape: foreign code, a value declared secret or tainted, or a trust annotation that the default build warns about and `zedc build --strict` rejects. Each escape appears in the source, and a text search finds it.
 

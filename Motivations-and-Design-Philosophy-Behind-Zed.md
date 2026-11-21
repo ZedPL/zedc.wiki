@@ -413,7 +413,7 @@ import geometry.shapes @hash("…");
 
 MITRE's Common Weakness Enumeration (CWE List Version 5.0, October 2026) names 955 kinds of weakness that lead to security flaws, and the OWASP Top 10:2025 groups the risks of web applications into ten categories ranked by how often they occur and how much harm they do. Excluding the entries about hardware, deployment, and development process, none of which a programming language controls, 434 entries concern what a program does. Of those, 166 describe code that cannot be written in Zed at all. Another 81 can occur only where the code uses an explicit escape: foreign code, a value declared secret or tainted, or a trust annotation that the default build warns about and `zedc build --strict` rejects. Each escape appears in the source, and a text search finds it.
 
-The table lists the weaknesses behind several well-known vulnerabilities, each with a real case, and the Zed rule that prevents it. In C and C++, the memory, arithmetic, type, and concurrency rows are mistakes the programmer must take care to avoid. In Java, JavaScript, and Python, the memory errors are gone, but the reflection, mutation, and shell errors remain.
+The table lists classes of vulnerability behind several well-known attacks, each with real cases, and the Zed rule that makes it impossible. In C and C++, the memory, arithmetic, type, and concurrency rows are mistakes the programmer must take care to avoid. In Java, JavaScript, and Python, the memory errors are gone, but the reflection, mutation, and shell errors remain.
 
 | Vulnerability | Real cases | Why it cannot happen in Zed |
 |---|---|---|

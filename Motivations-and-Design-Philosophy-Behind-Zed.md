@@ -2,7 +2,7 @@ Zed is a general-purpose programming language built on a single premise: **a pro
 
 Around that core, Zed eliminates entire classes of everyday bugs and security flaws statically, without forcing programmers to write proofs or leave familiar syntax behind. Everything in Zed is explicit and behaves the same in every context: there are no implicit numeric conversions, no operator overloading, no null, and no unchecked exceptions. A minimal Zed program is already statically typed, parallel, memory-managed, and deterministic before you write a single annotation. Everything added on top—written types, domain refinements, physical units, laws, proofs, cost bounds, opt-in quantization, or hardware placement—is an optional layer that can check or accelerate a program without silently altering its meaning.
 
-This essay explains why Zed exists and how its mechanisms fit into one unified architecture, from the seven-generator pure calculus beneath the surface to the interleaved compilation DAG, verifiable optimization certificates, and self-hosting compiler.
+This essay explains why Zed exists and how its mechanisms fit into one unified architecture, from the seven-generator pure calculus beneath the surface to compile-time specialization, verifiable optimization certificates, and a self-hosting compiler.
 
 ## Contents
 
@@ -11,7 +11,7 @@ This essay explains why Zed exists and how its mechanisms fit into one unified a
 3. [Set-Theoretic Types, Refinement Domains, and Total Failure Handling](#3-set-theoretic-types-refinement-domains-and-total-failure-handling)
 4. [Numbers, Bit-Identical Reductions, and Opt-In Quantization and Approximation](#4-numbers-bit-identical-reductions-and-opt-in-quantization-and-approximation)
 5. [State, Time, and Incrementality: Generations, Ports, and DBSP Streams](#5-state-time-and-incrementality-generations-ports-and-dbsp-streams)
-6. [The Interleaved Check and Partial-Evaluation Compilation DAG](#6-the-interleaved-check-and-partial-evaluation-compilation-dag)
+6. [Partial Evaluation and Compile-Time Staging](#6-partial-evaluation-and-compile-time-staging)
 7. [Units, Facets, Security, and Vulnerabilities That Cannot Occur](#7-units-facets-security-and-vulnerabilities-that-cannot-occur)
 8. [Cost Bounds, Laws, Proofs, Tests, and Verifiable Optimization](#8-cost-bounds-laws-proofs-tests-and-verifiable-optimization)
 9. [Grammars, Symbolic Math, Foreign Interop, Targets, and Self-Hosting](#9-grammars-symbolic-math-foreign-interop-targets-and-self-hosting)
@@ -267,11 +267,11 @@ Because values are immutable facts keyed by keypath and generation, Zed unifies 
 
 ---
 
-## 6. The Interleaved Check and Partial-Evaluation Compilation DAG
+## 6. Partial Evaluation and Compile-Time Staging
 
-### One evaluator replaces macros, templates, and `constexpr`
+C has preprocessor macros; C++ and Rust maintain separate, restricted compile-time dialects (`constexpr`, `const fn`, procedural macros). Zed uses **one evaluator** for build time and run time alike. Any pure, checked expression whose inputs are known at build time—constant arithmetic, schema readers (`types = protobuf("schema/orders.proto"); type Order = types.Order;`), or generic type inspection (`T::shape`, `T::fields`)—evaluates at compile time and specializes away, leaving no need for a separate macro or template language.
 
-C has preprocessor macros; C++ and Rust maintain separate restricted compile-time dialects (`constexpr`, `const fn`, proc macros). Zed has one evaluator (`mix`) for build time and run time alike. Any pure, checked expression whose inputs are known at build time—constant arithmetic, schema readers (`types = protobuf("schema/orders.proto"); type Order = types.Order;`), or generic type inspection (`T::shape`, `T::fields`)—evaluates directly at compile time and specializes away. The standard JSON decoder is ordinary Zed code over `T::shape`; for a concrete `struct User`, `mix` erases all generic dispatch into a dedicated decoder with no intermediate tree:
+The standard JSON decoder illustrates the result. It is ordinary Zed code inspecting `T::shape` and `T::fields`; for a concrete `struct User`, partial evaluation strips away all generic dispatch and emits a dedicated decoder with no intermediate tree, and a literal input folds to a constant at build time:
 
 ```zed
 struct User { id: int, name: Utf8String }
@@ -280,31 +280,7 @@ u: User | #parseError(..) = Json.decode(text);
 ok: User | #parseError(..) = Json.decode("{\"id\": 5, \"name\": \"John\"}");
 ```
 
-Programs invoke the exact same specialization machinery at run time via `compile` (turning an interpreter for a regex, query, or rule set into native machine code keyed by content hash). Explicit deterministic work (`W`) and memory (`M`) switches decide only whether a static call runs at build time or remains in the residual program—never changing program meaning.
-
-### Why checking and partial evaluation form one interleaved DAG
-
-In a language with both static domain checking and general partial evaluation, compilation **cannot** be a linear `Check -> PE` or `PE -> Check` pipeline:
-
-- **Partial evaluation unlocks static checking:** Evaluating `n = f(40)` to `8` (tightening an abstract bound `3..=9`) discharges `i: int[0..<n]`, eliminates `#outOfBounds` and `#divByZero`, and unboxes integers to machine words; evaluating `protobuf("orders.proto")` defines `type Order` before downstream code can typecheck; evaluating `T::shape` prunes dead union arms before checking heterogeneous field accesses.
-- **Static checking unlocks partial evaluation:** `mix` never executes unchecked, impure, or non-terminating code; checking proves soundness, purity, and termination admission, narrows dynamic variables to constants (`if x == 5` yields singleton `5`), collapses unreachable branches, resolves overloaded callees, and establishes finite domains ("The Trick") for specialization.
-
-Running the whole checker first under loose bounds and then re-checking after partial evaluation would duplicate work across every alternating layer. Instead, Zed compiles every program on a **single fine-grained, fact-level compilation DAG (`CompileDag`)** governed by a **zero-duplication PE-blocker barrier**:
-
-```mermaid
-flowchart TD
-    R["Resolve & Signatures"] --> C1["Check pure helper f\n(checked ONCE)"]
-    C1 -->|authorizes pure total call| P1["PE: eval n = f(40) -> 8"]
-    P1 -->|releases downstream cone| G["GuardSelect: if n < 10"]
-    G -.->|pruned: NEVER checked| DEAD["Dead else arm (skipped)"]
-    G -->|n = 8 known| C2["Check square(7) in 0..<8\n(checked ONCE)"]
-    C2 -->|authorizes| P2["PE: eval last = square(7) -> 49"]
-    P2 --> C3["Check & elaborate consumers -> ZIR -> Native"]
-```
-
-- **Iterable facts** (`Sig`, recursive/loop `Domains`, `Effects`, on-demand `Cost`) solve once per SCC via WTO fixpoint iteration.
-- **Once facts** (`CheckNode`, `GuardSelect`, `Eval`, `Spec`, `Elab`, `Codegen`) run only when all upstream dependencies are final **and** no unexecuted PE node can still touch their inputs, types, or enclosing guards.
-- Because newly unlocked PE nodes execute eagerly ahead of higher-rank checker nodes, every check node executes **at most once per specialization instance** in $O((V + E) \log V)$ scheduling time, across arbitrarily many alternating layers. Any true cycle through a `Once` node (such as a type bound depending on the evaluation of a definition checked against that same bound) is caught via Tarjan SCC and deterministically rejected with the shortest cycle witness.
+Programs can also invoke the same specialization machinery at run time via `compile`, turning an interpreter for a regular expression, query, or rule set into specialized native code keyed by content hash. Explicit deterministic work (`W`) and memory (`M`) switches decide only whether a static call runs at build time or remains in the residual program—never changing what the program computes.
 
 ---
 
@@ -443,7 +419,7 @@ A language is defined as much by what it refuses to add as by what it includes:
 
 - **Classes, inheritance, and object identity.** Structs, structural interfaces, and uniform call syntax cover data modeling without duplicating concepts, and omitting object identity removes shared mutable state and data races.
 - **User-defined operator overloading.** `+` and `*` mean the same thing in every file so readers never hunt for hidden definitions and the compiler can rely on algebraic laws for automatic parallelization.
-- **General dependent types.** Arbitrary term equality inside types makes type checking undecidable and turns routine code into proof obligations; Zed's set-theoretic types, tractable $O(n \log n)$ refinement domains, and interleaved compile-time evaluation capture the practical safety wins while staying decidable and fast.
+- **General dependent types.** Arbitrary term equality inside types makes type checking undecidable and turns routine code into proof obligations; Zed's set-theoretic types, tractable $O(n \log n)$ refinement domains, and compile-time partial evaluation capture the practical safety wins while staying decidable and fast.
 - **Viral effect annotations (`throws`, `async`, effect polymorphism).** Effect annotations cascade through every caller's signature on small internal changes. In Zed, external interaction enters exclusively through explicit ports, which are ordinary typed values.
 - **Ambient mode-flipping flags (`-ffast-math`, global strict/unsafe toggles).** A function's meaning must be visible in its source text, never altered silently by a build flag or enclosing mode; precision tradeoffs are always explicit, localized, and error-bound checked.
 - **A fixed lazy or strict evaluation strategy.** Unbounded default laziness causes unpredictable space leaks; strictness computes values nobody reads. Because Zed's semantics are order-independent, the compiler chooses demand-driven vs. eager evaluation by cost.

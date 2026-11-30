@@ -29,7 +29,7 @@ Zed removes mutable places completely. Every binding names one immutable value. 
 
 ```zed
 hist: int ->? int with reducer((+));
-// Each word pushes 1 to its length's bucket; (+) merges contributions once all pushes finish.
+// Each word pushes 1 to its length bucket; (+) merges once all pushes finish.
 for w in words { hist[w.len] <- 1; };
 ```
 
@@ -85,10 +85,14 @@ Changing a collection's keys in a way that could map two values onto the same ke
 
 ```zed
 // Compile error: two skus can land on one (region, day) keypath
-// daily = revenue as (region -> day -> sku -> r) into (region -> day -> r);
+// daily = revenue
+//   as (region -> day -> sku -> r)
+//   into (region -> day -> r);
 
 // Accepted: colliding values combine explicitly with (+)
-daily = revenue as (region -> day -> sku -> r) into (region -> day -> sku >< (+) -> r);
+daily = revenue
+  as (region -> day -> sku -> r)
+  into (region -> day -> sku >< (+) -> r);
 ```
 
 A fixed, decidable catalog of one-to-one key transforms (such as keeping the original index as an inner key: `byLower = words into (w.lower -> i -> w);`) needs no reducer. Anything outside the catalog produces a deterministic rejection listing every valid resolution: retain the key, supply a reducer, prove injectivity, or group into `#collision` on duplicates. Because reduction is the only operation that merges values, concurrent writes to a key can never race.
@@ -161,7 +165,8 @@ twice(x: int) = x * 2.0;
 ```
 
 ```text
-error: A decimal literal is never an `int`: `x : int * 2.0`. Try `twice(x: int) = x * 2` instead.
+error: A decimal literal is never an `int`: `x : int * 2.0`.
+  Try `twice(x: int) = x * 2` instead.
 ```
 
 Placing a `?` hole anywhere an expression, type, guard, or proof belongs asks the compiler for the expected type and every in-scope binding that fits.
@@ -177,10 +182,11 @@ Fixed-width integer overflow is a perennial source of silent corruption and expl
 Zed performs zero implicit numeric conversions: `x: f64 = 9007199254740993;` is rejected because `f64` cannot hold `2^53 + 1` without rounding, and `1 / 2` is rejected unless you state the carrier (`1r / 2` for exact rational one-half, or `1.0 / 2.0` for `f64`). Floating-point rounding is tracked statically by the `inexact()` flow facet, so code demanding exact binary floats rejects rounded inputs at compile time:
 
 ```zed
-exactSum = 0.5f64 + 0.25f64;        // 0.75, exact: no inexact() facet
-rounded  = 0.1f64 + 0.2f64;         // 0.30000000000000004 with inexact()
+exactSum = 0.5f64 + 0.25f64;   // 0.75, exact: no inexact() facet
+rounded  = 0.1f64 + 0.2f64;    // 0.30000000000000004 with inexact()
 twice(x: f64 with inexact(false)) = x * 2.0;
-// bad = twice(rounded);            // Compile error: rounded value reaches inexact(false) parameter
+// Compile error: rounded value reaches inexact(false) parameter
+// bad = twice(rounded);
 ```
 
 Instead of ambient mode-flipping flags that break context independence, float hazard safety uses refined types (`f64[nonNaN]`, `f64[finite]`) and `@checked` carriers so every operation has one meaning everywhere. Complex numbers, quaternions, octonions, and shape-checked tensors `[T; d1, ..., dk]` are built into the numeric prelude.
@@ -192,9 +198,12 @@ To parallelize `xs >< op` across CPU cores, the checker proves algebraic laws (a
 Because IEEE 754 floating-point addition is not associative, naive parallel summation varies by thread count. By default, Zed evaluates every floating-point reduction over a **canonical balanced binary tree** determined solely by input length, delivering **bit-identical results across 1, 8, or 128 cores** at logarithmic parallel depth, with no hidden FMA contraction and correctly rounded elementary functions. When you explicitly want a different point on the accuracy-versus-speed curve, you write it directly on the reduction:
 
 ```zed
-total   = readings >< (+);               // canonical tree: bit-identical at every core count
-precise = readings >< (+) compensated;   // Neumaier compensated summation on the canonical tree
-fast    = readings >< (+) unordered;     // schedule-dependent speed; variation recorded in the type
+// Canonical tree: bit-identical at every core count
+total   = readings >< (+);
+// Neumaier compensated summation on the canonical tree
+precise = readings >< (+) compensated;
+// Schedule-dependent speed; variation recorded in the type
+fast    = readings >< (+) unordered;
 ```
 
 ### Opt-in quantization, integerization, and fast approximations
@@ -267,7 +276,8 @@ C has preprocessor macros; C++ and Rust maintain separate restricted compile-tim
 ```zed
 struct User { id: int, name: Utf8String }
 u: User | #parseError(..) = Json.decode(text);
-ok: User | #parseError(..) = Json.decode("{\"id\": 5, \"name\": \"John\"}");   // folds at build time
+// Folds completely at build time when input is a static literal
+ok: User | #parseError(..) = Json.decode("{\"id\": 5, \"name\": \"John\"}");
 ```
 
 Programs invoke the exact same specialization machinery at run time via `compile` (turning an interpreter for a regex, query, or rule set into native machine code keyed by content hash). Explicit deterministic work (`W`) and memory (`M`) switches decide only whether a static call runs at build time or remains in the residual program—never changing program meaning.
@@ -283,11 +293,11 @@ Running the whole checker first under loose bounds and then re-checking after pa
 
 ```mermaid
 flowchart TD
-    R["Resolve & Signatures"] --> C1["Check pure helper f\n(PE-quiescent: checked ONCE)"]
+    R["Resolve & Signatures"] --> C1["Check pure helper f\n(checked ONCE)"]
     C1 -->|authorizes pure total call| P1["PE: eval n = f(40) -> 8"]
     P1 -->|releases downstream cone| G["GuardSelect: if n < 10"]
     G -.->|pruned: NEVER checked| DEAD["Dead else arm (skipped)"]
-    G -->|n = 8 known| C2["Check square(7) against int[0..<8]\n(checked ONCE, #outOfBounds discharged)"]
+    G -->|n = 8 known| C2["Check square(7) in 0..<8\n(checked ONCE)"]
     C2 -->|authorizes| P2["PE: eval last = square(7) -> 49"]
     P2 --> C3["Check & elaborate consumers -> ZIR -> Native"]
 ```
@@ -307,9 +317,10 @@ Units of measure, taint, sort order, layout hints, and numeric precision are all
 ```zed
 noon = 20.0f64 with units("°C");
 morning = 12.5f64 with units("degC");
-rise = noon - morning;                 // 7.5 with units("K")
-absolute = noon.to("K");               // 293.15 with units("K")
-// bad = morning + noon;               // Compile error: cannot add two affine point readings
+rise = noon - morning;      // 7.5 with units("K")
+absolute = noon.to("K");    // 293.15 with units("K")
+// Compile error: cannot add two affine point readings
+// bad = morning + noon;
 ```
 
 Dropping a removable facet must be written explicitly with `without`, and the checker verifies the value actually carries the facet being removed (`"${n without units("m")}"`).

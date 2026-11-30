@@ -1,135 +1,217 @@
-Zed is a general-purpose programming language built on a single premise: a program's source code directly expresses its data dependency graph. Every value is written once and read only after it is complete, and the only thing that orders two computations is one value depending on another. From that rule alone, the compiler can run ordinary code across many cores without threads or locks, reclaim memory without a tracing garbage collector, and produce bit-identical results at any core count by default.
+Zed is a general-purpose programming language built on a single premise: **a program's source code directly expresses its acyclic data dependency graph**. Every value is written once and read only after it is complete; the only thing that orders two computations is one value depending on another. From that single rule, the compiler parallelizes ordinary code across cores without threads or locks, reclaims memory without a tracing garbage collector or manual lifetime annotations, recomputes only what changed when inputs or source code edit, and produces bit-identical results at any core count by default.
 
-Around that core, Zed tries to rule out whole classes of everyday bugs at compile time, with no proofs required, in a small syntax that reads like ordinary code. What the source shows is what happens: programs cannot define or overload operators, and the only implicit conversion in the language is converting a unit where a parameter, field, or key declares the unit it expects. A minimal Zed program is already statically typed, parallel, memory-managed, and deterministic before you write a single annotation. Everything you add on top (written types, laws, units, proofs, cost bounds, placement) is an optional layer that can reject a program, accept one, or make it faster, and never changes what it computes unless the change appears in a type. Beneath the surface syntax, every value is a morphism, a map from keys to values, and the compiler uses the algebra of those maps to check and optimize the program.
+Around that core, Zed eliminates entire classes of everyday bugs and security flaws statically, without forcing programmers to write proofs or leave familiar syntax behind. Everything in Zed is explicit and behaves the same in every context: there are no implicit numeric conversions, no operator overloading, no null, and no unchecked exceptions. A minimal Zed program is already statically typed, parallel, memory-managed, and deterministic before you write a single annotation. Everything added on top—written types, domain refinements, physical units, laws, proofs, cost bounds, opt-in quantization, or hardware placement—is an optional layer that can check or accelerate a program without silently altering its meaning.
 
-This page walks through the ideas that distinguish Zed, starting with the ones that change everyday programming most and moving to the more specialized features.
+This essay explains why Zed exists and how its mechanisms fit into one unified architecture, from the seven-generator pure calculus beneath the surface to the interleaved compilation DAG, verifiable optimization certificates, and self-hosting compiler.
 
 ## Contents
 
-- [Solving the multicore dilemma](#solving-the-multicore-dilemma) - Because the source code is the dependency graph, the compiler parallelizes code without threads or locks and reclaims memory without a tracing garbage collector.
-- [Everything is a morphism](#everything-is-a-morphism) - Arrays, maps, sets, structs, blocks, functions, loops, streams, and the program itself are all maps from keys to values, read and combined the same way.
-- [Failure is a value](#failure-is-a-value) - Every way an operation can fail is a named value in its result type that the program must handle or pass along, eliminating null and exceptions.
-- [Remapping without silent collisions](#remapping-without-silent-collisions) - Changing keys in a way that could put two values on the same key is a compile error unless the program keeps the distinguishing key, drops the values, or specifies how to combine them.
-- [Loops are values](#loops-are-values) - A loop describes one step from the previous frame to the next, and the whole loop is a value holding its final state and its history.
-- [What the checker proves on every build](#what-the-checker-proves-on-every-build) - Without annotations, the checker verifies failure handling, integer ranges, preconditions, collisions, termination, memory bounds, cost, determinism, and security, and reports what it could not decide.
-- [Error messages that show the fix](#error-messages-that-show-the-fix) - Every rejection names its cause, traces how the facts reached the site, and offers code fixes the checker has already verified.
-- [Numbers that never overflow or silently round](#numbers-that-never-overflow-or-silently-round) - Integers have no fixed width, machine representations follow inferred ranges, exact rationals are built in, and rounding is tracked instead of hidden.
-- [Parallel reductions and bit-identical floats](#parallel-reductions-and-bit-identical-floats) - The checker proves algebraic laws for combining operators so exact reductions split across cores, while floating-point reductions use a canonical tree for bit-identical results at any core count.
-- [Ports are the only outside world](#ports-are-the-only-outside-world) - Files, clocks, sockets, databases, and child processes enter only through ports, leaving everything else pure and letting any test substitute a port with plain data.
-- [Incremental and live programs](#incremental-and-live-programs) - When an input or the source code changes, only its dependents recompute, every value traces back to its inputs, and live visualizers work in both directions.
-- [Cost is part of the type](#cost-is-part-of-the-type) - Where it can, the compiler derives each function's asymptotic cost from its input sizes and checks declared bounds, algorithm switches, and memoization.
-- [Laws, invariants, and proofs](#laws-invariants-and-proofs) - Programs state properties for all inputs, and the checker discharges them through a fixed sequence of methods, from finite evaluation and algebra to induction and kernel-checked proofs.
-- [Tests in the language](#tests-in-the-language) - Input-output tables sit right on the functions they test, coverage comes from the checker's own scopes, and mutation testing reveals what both tests and laws miss.
-- [Units of measure and facets](#units-of-measure-and-facets) - Physical units, temperature scales, and distinct kinds of quantity are checked at compile time through facets, the same mechanism that handles taint, sort order, and rounding.
-- [Secrets, untrusted input, and dependencies](#secrets-untrusted-input-and-dependencies) - Taint tracks untrusted inputs across every branch, `@cryptosafe` checks secret-handling code down to the machine instructions and wipes secrets on return, and imports are hash-pinned with explicit capability grants.
-- [Vulnerabilities that cannot occur in Zed](#vulnerabilities-that-cannot-occur-in-zed) - Out-of-bounds access, use after free, null, integer overflow, data races, type confusion, shell injection, unsafe deserialization, and format strings cannot be written in Zed, measured against MITRE's CWE list and the OWASP Top 10.
-- [Types are sets of values](#types-are-sets-of-values) - Types combine with union, intersection, and difference, subtyping is set inclusion, and structs can state laws over their fields.
-- [Partial evaluation replaces macros](#partial-evaluation-replaces-macros) - One evaluator handles build time and run time alike, replacing macros, templates, and separate compile-time languages.
-- [Algebra under the syntax](#algebra-under-the-syntax) - Category theory and abstract algebra govern the compiler's rules, e-graph optimizer, and certificate checker while staying out of the surface syntax.
-- [Calling foreign code](#calling-foreign-code) - Pointer reads from C check alignment and nulls, ownership rules are explicit, foreign libraries can run in isolated and sandboxed processes, and Zed packages export cleanly to C.
-- [Grammars](#grammars) - One grammar on a struct generates both its parser and its printer, with round-trip consistency checked statically.
-- [Symbolic math and differentiation](#symbolic-math-and-differentiation) - Functions can be inspected as formulas and simplified, differentiated, integrated, or turned into forward- and reverse-mode derivatives with kernel-checked rewrites.
-- [Targets](#targets) - One intermediate representation compiles to multicore CPUs, WebAssembly, GPUs, clusters, microcontrollers, and hardware synthesis, and splits client and server code along dependency edges.
-- [Methods are functions](#methods-are-functions) - Method syntax is shorthand for a function call, and a method that updates its receiver returns the receiver's next value, and a function of two parameters can be called infix.
-- [Intentional non-goals of Zed](#intentional-non-goals-of-zed) - Zed omits classes, operator overloading, dependent types, effect annotations, fixed lazy or strict evaluation, and user-facing categorical jargon.
+1. [One Premise, One Calculus: Values, Morphisms, and the 7-Generator Core](#1-one-premise-one-calculus-values-morphisms-and-the-7-generator-core)
+2. [Pause-Free Memory Management: Exact Reference Counting and Perceus Reuse](#2-pause-free-memory-management-exact-reference-counting-and-perceus-reuse)
+3. [Set-Theoretic Types, Refinement Domains, and Total Failure Handling](#3-set-theoretic-types-refinement-domains-and-total-failure-handling)
+4. [Numbers, Bit-Identical Reductions, and Opt-In Quantization and Approximation](#4-numbers-bit-identical-reductions-and-opt-in-quantization-and-approximation)
+5. [State, Time, and Incrementality: Generations, Ports, and DBSP Streams](#5-state-time-and-incrementality-generations-ports-and-dbsp-streams)
+6. [The Interleaved Check and Partial-Evaluation Compilation DAG](#6-the-interleaved-check-and-partial-evaluation-compilation-dag)
+7. [Units, Facets, Security, and Vulnerabilities That Cannot Occur](#7-units-facets-security-and-vulnerabilities-that-cannot-occur)
+8. [Cost Bounds, Laws, Proofs, Tests, and Verifiable Optimization](#8-cost-bounds-laws-proofs-tests-and-verifiable-optimization)
+9. [Grammars, Symbolic Math, Foreign Interop, Targets, and Self-Hosting](#9-grammars-symbolic-math-foreign-interop-targets-and-self-hosting)
+10. [Intentional Non-Goals of Zed](#10-intentional-non-goals-of-zed)
 
-## Solving the multicore dilemma
+---
 
-Most programming languages let you read the current value of a mutable variable. That one capability causes several problems: which write a read observes depends on execution order and timing, so the program's real data dependencies stay hidden until runtime. Compilers and CPUs then spend much effort reconstructing the parallelism the source text threw away, while programmers fall back on threads and locks and end up debugging data races and deadlocks.
+## 1. One Premise, One Calculus: Values, Morphisms, and the 7-Generator Core
 
-Zed removes the ability to read a mutable place. Every name holds one value. Inside a loop, each step's values belong to that step instead of overwriting a shared slot. When several computations contribute to the same destination, a declared combining operation merges them:
+### Removing the mutable place
+
+Most programming languages let code read the *current* value of a mutable variable. That single capability creates a cascade of complexity: which write a read sees depends on execution order and timing, so the program's real data dependencies stay hidden until run time. Compilers and out-of-order CPUs spend enormous effort trying to rediscover the parallelism the source text serialized away, while programmers reintroduce concurrency by hand with threads, locks, and async runtimes—bringing along data races and deadlocks the underlying computation never had.
+
+Zed removes mutable places completely. Every binding names one immutable value. Inside a loop, each step's bindings belong to that step rather than overwriting a shared slot. When multiple computations contribute to the same key, an explicit combining operator merges them:
 
 ```zed
 hist: int ->? int with reducer((+));
-// each word pushes 1 to its length's bucket; + combines them
+// Each word pushes 1 to its length's bucket; (+) merges contributions once all pushes finish.
 for w in words { hist[w.len] <- 1; };
 ```
 
-With mutable places gone, the source text directly specifies a directed acyclic graph (DAG) of values, where each loop iteration introduces its own nodes. Paths in that graph define a partial order, and any two values with no path between them can run on separate cores at the same time. Acyclicity solves memory management as well. Reference counting is exact on an acyclic graph, so a value is freed as soon as its last reader finishes, with no tracing garbage collector and no collection pauses. When the compiler can see the last reader statically, it inserts the release directly with no reference count at all, and an update to a value nobody else reads runs in place without copying. Data races cannot be expressed, and a program can block only while waiting on the outside world. See [Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma) for the full argument.
+With mutable places gone, the source text directly defines a directed acyclic graph (DAG) of values. Paths in the graph form a partial order; any two computations without a dependency path between them can run on separate cores simultaneously. Within a block, names are written above their uses for human readability, yet line order never constrains evaluation order. Data races cannot be expressed, and internal deadlocks cannot form because the value graph has no cycles. See [Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma) for the full parallelization argument.
 
-## Everything is a morphism
+### Everything is a morphism
 
-In most languages, arrays, hash maps, sets, structs, streams, functions, and loops are separate mechanisms with separate rules and separate standard-library vocabularies. Zed unifies them into one kind of value: a *morphism*, a map from a set of keys to values. A morphism `m : K -> V` assigns each key in its domain `K` exactly one value, and the domain travels as part of the value. The familiar constructs differ only in what their keys are and whether their values are stored or computed:
+In most languages, arrays, maps, sets, structs, blocks, functions, loops, and streams are separate constructs with separate rules and standard-library APIs. Zed unifies them into one semantic object: a *morphism* `K -> V`, a map from a tracked key domain `K` to values `V`. Familiar forms differ only in what their keys are and whether entries are stored or computed on demand:
 
 | Surface form | Morphism reading |
 |---|---|
-| `42` | `() -> int`, a map from the empty key (an isomorphism: the two stay distinct types, which is why `f()` and `f` mean the same for a nullary `f`) |
-| `[a, b, c]` | `int[0..<3] -> T` |
-| `{ "a" -> 1 }` | a map from `"a"` to `1` |
+| `42` | `() -> int`, a scalar value (map from the unit key) |
+| `[a, b, c]` | `int[0..<3] -> T`, a contiguous sequence keyed by range |
+| `{ "a" -> 1 }` | a finite key-value map from `"a"` to `1` |
 | `{ "a", "b" }` | a set: a map sending each element to itself |
-| `{ x = f(a); y = g(b); }` | a block: a map from the names `x` and `y` to their values |
-| `double(positional x) = x * 2` | a function: a map whose values are computed on demand |
-| `for i in D { … }` | a loop: a map from `D` to each iteration's result |
-| a changing variable | a map from step numbers to values |
-| a stream | a map over an unbounded, ordered sequence of keys |
+| `{ x = f(a); y = g(b); }` | a block: a map from local names to values |
+| `double(positional x) = x * 2` | a function: a map computed on demand |
+| `for i in D { ... }` | a loop: a map from `D` to each iteration's result |
+| a loop variable over time | a map from generation step numbers to values |
+| a stream | a map over an unbounded, ordered sequence of wave keys |
 | the whole program | a map from its input ports to its output ports |
 
-Viewed this way, a map is a memoized function and a function is a map whose entries are computed on demand. The compiler moves between stored and computed representations based on cost, and computes only the portion of a table that the program actually asks for.
-
-Calling a function and indexing a collection are the same operation: lookup. A two-parameter function is a map of maps, so `f(x, y)` is `f[x][y]`, and square brackets apply one level at a time. Field access works the same way, with `p.x` meaning `p[#x]`:
+Calling a function and indexing a collection are the same lookup operation. A two-parameter function is a map of maps, so `f(x, y)` is `f[x][y]`, and struct field access `p.x` is `p[#x]`:
 
 ```zed
 add(positional a, positional b) = a + b;
-inc = add[1];                                  // the function b -> add(1, b)
-// e = add(1);                                 // ✗ a call supplies every parameter
+inc = add[1];                                  // partial application: b -> add(1, b)
 greet(positional name: Utf8String, punct = "!") = "Hello, ${name}${punct}";
-h = greet("Al", ...);                          // the function of punct: h() or h(punct: "?")
+hello = greet("Al", ...);                      // fixes name, leaves punct open
 ```
 
-Because every collection shares this shape, one small set of operations (`map`, `where`, `group`, `join`, `sort`, and the reduction `><`) works identically on arrays, key-value maps, struct fields, loop histories, and streams. Nested collections (`A -> B -> C`) are maps of maps. Regrouping their levels preserves meaning as long as no inner level is empty; where an inner level could be empty, the checker warns that regrouping drops its outer key.
+Because every collection shares this shape, one small vocabulary (`map`, `where`, `group`, `join`, `sort`, and the reduction operator `><`) works uniformly across arrays, maps, struct fields, loop histories, and streams. Every value also carries a *keypath*—the chain of keys across loop indices, collection keys, step numbers, and input waves that produced it. Keypaths unify provenance, incremental recomputation keys, and distributed data partitioning. Cyclic data structures (such as arbitrary graphs) are written as maps from identifiers to nodes (`Id ->? Node`), so looking up a missing node returns `#notFound` and dangling pointers cannot exist.
 
-Every value also carries a *keypath*, the chain of keys that led to it across loop indices, collection keys, step numbers, and input waves. That one mechanism gives provenance (tracing any output back to the inputs that produced it), incremental recomputation keys, and data partitioning across machines. Cyclic graphs are written as maps from identifiers to nodes, `Id ->? Node`, so looking up a deleted node yields `#notFound` and dangling pointers cannot exist.
+Combining two collections is likewise one morphism rule. Given two maps, every key falls into one of three regions: left-only, shared, or right-only. A join specifies per region whether to keep it, drop it, or require the checker to prove it empty. Concatenation, `zip`, set difference, and inner/left/right/outer joins are all cases of that single rule. Because a loop doing keyed lookups elaborates to the same IR as a join, the compiler freely executes either as a hash join or a nested loop according to cost, and builds secondary key indexes only when keyed lookups demand them.
 
-Combining two collections is a morphism operation too. Given two maps, every key falls into one of three regions: only in the first, in both, or only in the second. A join chooses for each region whether to keep it, drop it, or require the checker to prove it empty. Appending lists, zipping them, and inner, left, right, or outer joins are all instances of that choice. Because a loop that looks up keys in a second collection elaborates to the exact same term as a join, the compiler can execute a loop as a hash join or a join as a nested loop, whichever costs less:
+### The 7-generator pure calculus
+
+Beneath the surface syntax, the entire language lowers into **seven pure generators** over an acyclic Regionalized Value State Dependence Graph (RVSDG) intermediate representation called **ZIR**:
+
+1. **`fam`** — construct a lazy, demand-driven family (morphism) over a key domain.
+2. **`reindex`** — rearrange keys (`map`, `rekey`, `group`, slicing, projection) subject to keypath integrity.
+3. **`discard`** — restrict or truncate a domain; unreferenced subgraphs prune cleanly.
+4. **`fold` (`><`)** — merge multiple values onto one key using an operator whose algebraic laws are checked.
+5. **`fix`** — monotone information-ordered fixpoint iteration (recursion, dataflow equations, transitive closure).
+6. **`gen`** — time-ordered generational iteration (`loop`, sliding history windows, waves).
+7. **`port`** — ordered interaction with the external world (I/O, clocks, files, sockets, stores, processes).
+
+ZIR has no basic blocks and no raw control-flow back edges: conditionals, loops, and recursive groups are structured regions with typed value edges (carrying types, domains, aliasing, and facets) and linear state edges (ordering ports). Every ZIR node has an alpha-invariant BLAKE3 content address computed from its canonical form, enabling deduplication, build caching, library distribution without re-checking source, and independent certificate verification.
+
+### Remapping without silent collisions
+
+Changing a collection's keys in a way that could map two values onto the same key is a compile error, never a silent last-write-wins overwrite. Suppose `revenue` is keyed by `region -> day -> sku -> r`. Dropping `sku` collapses multiple products onto one `(region, day)` pair and is rejected unless you keep the distinguishing key, discard the values, or specify an explicit reduction with `><`:
 
 ```zed
-// every order paired with its payment or #none
-paid = orders.join(payments, on: #orderId, kind: #left);
-// the checker must prove the two key domains equal
-pairs = xs.zip(ys);
+// Compile error: two skus can land on one (region, day) keypath
+// daily = revenue as (region -> day -> sku -> r) into (region -> day -> r);
+
+// Accepted: colliding values combine explicitly with (+)
+daily = revenue as (region -> day -> sku -> r) into (region -> day -> sku >< (+) -> r);
 ```
 
-Indexes follow the same principle. A table that code only scans is stored as a flat unindexed sequence; the compiler builds a key index only when the program actually performs keyed lookups.
+A fixed, decidable catalog of one-to-one key transforms (such as keeping the original index as an inner key: `byLower = words into (w.lower -> i -> w);`) needs no reducer. Anything outside the catalog produces a deterministic rejection listing every valid resolution: retain the key, supply a reducer, prove injectivity, or group into `#collision` on duplicates. Because reduction is the only operation that merges values, concurrent writes to a key can never race.
 
-## Failure is a value
+---
 
-Every language has to decide what happens when you divide by zero or index past the end of an array. Most reach for exceptions or null values, both of which let a caller forget to check until the program fails at run time. In Zed, any operation that can fail declares its failure modes right in its result type using *atoms*, named values such as `#divByZero`, `#outOfBounds`, or `#notFound`. Integer division has the type:
+## 2. Pause-Free Memory Management: Exact Reference Counting and Perceus Reuse
+
+In mainstream languages, automatic memory management forces an unpleasant choice: a tracing garbage collector with latency pauses and memory overhead, or manual ownership and lifetime annotations (`&'a mut`, borrow-checker gymnastics) across every signature.
+
+Zed avoids both because the value graph is **acyclic**. On an acyclic graph, reference counting is exact—reference cycles cannot form among heap values, so no tracing collector and no cycle detector are needed:
+
+- **Static last-use drops and borrow inference:** Where the dependency graph reveals a value's exact last reader statically, the compiler inserts a direct release or passes the value borrowed without touching any reference count.
+- **Unboxed scalars by domain proof:** Whenever the domain checker proves an `int` fits inside a machine word (for instance `int[0..=1_000_000]`), it unboxes cleanly to an immediate 64-bit register with zero heap allocation and zero reference-count traffic.
+- **Perceus refcount-1 in-place reuse:** When a value is consumed at its last use (reference count `1`) and a new value of matching layout is constructed—such as updating a struct with `with`, patching a persistent vector, or stepping a loop frame—the runtime reuses the memory slot directly in place with zero allocation and zero copying.
+- **Constant-stack iterative release:** Dropping deeply nested structures (such as a 100,000-node tree or chain) runs an explicit iterative worklist in constant stack space, eliminating stack-overflow crashes on drop.
+- **Share-analyzed RC:** Values that never escape to another worker thread use non-atomic reference counts; atomic operations are emitted only on edges proven to cross thread boundaries.
+
+Memory safety is therefore automatic, pause-free, deterministic, and completely invisible in the surface syntax.
+
+---
+
+## 3. Set-Theoretic Types, Refinement Domains, and Total Failure Handling
+
+### Types are sets of values
+
+In Zed, a type is a set of values combined by union (`|`), intersection (`&`), and difference (`\`). Subtyping is semantic set inclusion: `A` is a subtype of `B` if and only if `A & !B` is empty. There is no nominal inheritance hierarchy to maintain.
+
+Structs are structural records with width subtyping and pure functional updates (`with { ... }`). Methods are ordinary functions invoked via uniform call syntax (UFCS), and a method that updates a receiver returns the next value ahead of its result (`c', v = c.bump(3);` or shorthand `v = c*.bump(3);`). Parameters are named by default unless marked `positional` (single-parameter functions accept either form), and any plain two-parameter function can be written infix with `~name~`:
+
+```zed
+struct Point { x: int, y: int }
+plus(a: Point, b: Point) = Point(x: a.x + b.x, y: a.y + b.y);
+shifted = p ~plus~ delta;
+updated = p with { x: p.x + 1 };
+```
+
+Conditionals (`if`, `is`, `match`) narrow types directly by set arithmetic: testing `v is T` narrows the true branch to `old & T` and the false branch to `old \ T`. Every `match` is checked for exhaustiveness via semantic emptiness and rejects missing cases with a concrete counterexample witness.
+
+### Failure is a value: handle it or carry it
+
+Null pointers and unchecked exceptions fail at run time when a caller forgets a check. In Zed, every partial operation declares its failure outcomes directly in its return union using named *atoms* such as `#divByZero`, `#outOfBounds`, `#notFound`, or `#parseError`:
 
 ```zed
 (div) : ((int, int \ 0) -> int) & ((int, 0) -> #divByZero)
 ```
 
-If the divisor's type already excludes `0`, `div` returns a plain `int`. If `0` is still possible, `#divByZero` stays in the result type. Array indexing `a[i]` works the same way: `#outOfBounds` appears in the result type unless the checker proves `i` is in range.
+If the checker proves the divisor excludes `0`, `a div b` has type `int`. If `0` remains possible, `#divByZero` stays in the result type. Array indexing `a[i]` works identically: `#outOfBounds` disappears when `i` is proved in bounds, and stays otherwise.
 
-Atoms are ordinary values. Code can handle them directly with `match` or default them away with `else`, or leave them unhandled so they flow into the enclosing function's result type. Here, `?.` threads through nested lookups while carrying any failure along, and `else` supplies `8080` if anything along the chain failed:
-
-```zed
-port = parse(text)?.server?.port else 8080;
-```
-
-As a result, Zed has no null and no exceptions to throw or forget to catch. An operation that can only fail, such as dividing by a value proved to be `0`, is rejected at compile time. When a programmer writes `#bug` for an invariant that should hold, the checker deletes `#bug` wherever it proves the site unreachable; anywhere it cannot, every build emits a warning and `zedc build --strict` rejects the program.
-
-## Remapping without silent collisions
-
-Suppose `revenue` stores figures keyed by region, day, and product (`sku`), and you want daily totals per region. Dropping `sku` from the keypath maps multiple products onto the same `(region, day)` pair. In many languages and query tools, that silently triggers last-write-wins or throws a runtime duplicate-key error.
-
-Zed treats a key transformation that could collapse multiple values onto one key as a compile error. You must keep the distinguishing key, discard the values along with the key, or state how colliding values combine with `><`, the reduce operator:
+Unhandled failure atoms bubble automatically into the enclosing function's result type, and callers handle them explicitly by naming the atom with `else #atom -> fallback` or `match` (bare `else` without naming the failure atom is disallowed so new failure modes can never be silently swallowed):
 
 ```zed
-// ✗ Collision: two skus land on one keypath
-// daily = revenue as (region -> day -> sku -> r) into (region -> day -> r);
-daily = revenue as (region -> day -> sku -> r) into (region -> day -> sku >< (+) -> r);
+port = parse(text)?.server?.port else (#parseError | #notFound) -> 8080;
 ```
 
-The first line fails to compile because each `(region, day)` has one entry per `sku`. The second sums across `sku` with `(+)`, making the merge explicit.
+An expression proved to fail for every input (such as dividing by a value proved equal to `0`) is a compile-time error. A programmer-written `#bug("...")` invariant marker is deleted wherever the checker proves the branch unreachable; any surviving `#bug` draws a warning in default builds and fails `zedc build --strict`.
 
-Key transformations covered by a fixed catalog of one-to-one forms need no reducer. Given `words` of type `i -> w`, writing `byLower = words into (w.lower -> i -> w);` binds the levels by name and keeps each word's original index `i` as the inner key, so two words with the same lowercase spelling remain distinct. Any key change outside that catalog is rejected identically across every build, and the error lists the legal alternatives: drop the values, keep the inner key as `byLower` does, supply a reducer, prove the key function injective, or group and return `#collision` wherever a key holds more than one value.
+### Tractable $O(n \log n)$ domains and deterministic structural refusal
 
-Because reduction is the only operation in Zed that merges multiple values into one, two writes to the same key can never race.
+Zed's constraint store tracks unbounded integer intervals, IEEE `totalOrder` floating-point intervals, modular congruences (`aZ + b`), finite sets, collection lengths, and a tractable $O(n \log n)$ relational fragment (difference constraints, two-variable UTVPI octagons `±x ± y <= c`, and acyclic linear systems) solved via Bourdoncle weak topological order (WTO).
 
-## Loops are values
+Full Presburger integer arithmetic and arbitrary Boolean-combination emptiness are worst-case exponential. Rather than hiding arbitrary millisecond timeouts or input-size cutoffs that make type checking flaky across machines, Zed obeys a strict algorithmic rule: **solve the largest provably exact $O(n \log n)$ fragment and deterministically refuse inputs outside it**, reporting the exact structural cause and a menu of repairs (narrow a domain, split a constraint, or attach a kernel-checked `proof { }`). Every check therefore has three explicit outcomes—**proved**, **refuted with a witness**, or **undecided**—and never treats "undecided" as proved or false. Every compiler pass is verified under `1x`-vs-`8x` scaling benchmarks on both retired CPU instructions and allocated heap bytes.
 
-Imperative loops mutate variables in place and discard every intermediate state unless you manually allocate arrays to record them. A Zed loop describes one step from the previous frame to the next. Inside the body, `x'` names the value computed in the current step, while bare `x` reads the value from the previous step, or on step 0 the boundary value given by `initial`:
+### Error messages that show verified fixes
+
+Every diagnostic reports four parts: the exact cause, the derivation trace showing how facts reached the failing site, types printed in standard Zed syntax, and a closed menu of replacement snippets that **the compiler has already run through the checker** to confirm they compile at that site:
+
+```zed
+twice(x: int) = x * 2.0;
+```
+
+```text
+error: A decimal literal is never an `int`: `x : int * 2.0`. Try `twice(x: int) = x * 2` instead.
+```
+
+Placing a `?` hole anywhere an expression, type, guard, or proof belongs asks the compiler for the expected type and every in-scope binding that fits.
+
+---
+
+## 4. Numbers, Bit-Identical Reductions, and Opt-In Quantization and Approximation
+
+### Exact integers and rationals; tracked floating-point rounding
+
+Fixed-width integer overflow is a perennial source of silent corruption and exploits. A Zed `int` has arbitrary precision and never overflows; its tracked range selects the machine width automatically (`int[0..=255] + int[0..=255]` yields `int[0..=510]`, fitting unboxed in 16 bits). Exact arbitrary-precision rationals (`rat`) are built in as well. Fixed-range `@checked` integer and float types surface `#overflow`, `#NaN`, and `#inf` explicitly as failure atoms instead of wrapping silently.
+
+Zed performs zero implicit numeric conversions: `x: f64 = 9007199254740993;` is rejected because `f64` cannot hold `2^53 + 1` without rounding, and `1 / 2` is rejected unless you state the carrier (`1r / 2` for exact rational one-half, or `1.0 / 2.0` for `f64`). Floating-point rounding is tracked statically by the `inexact()` flow facet, so code demanding exact binary floats rejects rounded inputs at compile time:
+
+```zed
+exactSum = 0.5f64 + 0.25f64;        // 0.75, exact: no inexact() facet
+rounded  = 0.1f64 + 0.2f64;         // 0.30000000000000004 with inexact()
+twice(x: f64 with inexact(false)) = x * 2.0;
+// bad = twice(rounded);            // Compile error: rounded value reaches inexact(false) parameter
+```
+
+Instead of ambient mode-flipping flags that break context independence, float hazard safety uses refined types (`f64[nonNaN]`, `f64[finite]`) and `@checked` carriers so every operation has one meaning everywhere. Complex numbers, quaternions, octonions, and shape-checked tensors `[T; d1, ..., dk]` are built into the numeric prelude.
+
+### Parallel reductions and bit-identical floats
+
+To parallelize `xs >< op` across CPU cores, the checker proves algebraic laws (associativity, commutativity, idempotence, identity) directly from `op`'s definition—even for user-defined functions—and rejects invalid reductions with a concrete counterexample (e.g., `((a, b) -> a - b)` fails associativity at `(0, 0, 1)`). Stateful left folds whose transitions compose associatively (such as maximum-prefix-sum over the `(max, +)` semiring) automatically synthesize into parallel $O(\log n)$-depth prefix scans.
+
+Because IEEE 754 floating-point addition is not associative, naive parallel summation varies by thread count. By default, Zed evaluates every floating-point reduction over a **canonical balanced binary tree** determined solely by input length, delivering **bit-identical results across 1, 8, or 128 cores** at logarithmic parallel depth, with no hidden FMA contraction and correctly rounded elementary functions. When you explicitly want a different point on the accuracy-versus-speed curve, you write it directly on the reduction:
+
+```zed
+total   = readings >< (+);               // canonical tree: bit-identical at every core count
+precise = readings >< (+) compensated;   // Neumaier compensated summation on the canonical tree
+fast    = readings >< (+) unordered;     // schedule-dependent speed; variation recorded in the type
+```
+
+### Opt-in quantization, integerization, and fast approximations
+
+Strict IEEE 754 `f64`/`f32` (and exact `int`/`rat`) is Zed's inviolable default everywhere. At the same time, modern hardware—from Blackwell GPUs and AVX-512/AMX/SME CPUs to WebAssembly SIMD128 and FPU-less microcontrollers—delivers 8× to 100× higher throughput and bandwidth on low-precision integer, fixed-point, microscaling float, and approximate transcendental units. Rather than exposing an unsafe global `-ffast-math` switch, Zed provides three orthogonal, explicitly opted-in mechanisms:
+
+1. **Monotone precision-contamination facet:** Extending `inexact` into a flow lattice (`#exact < #ieee < #approx < #quantized`) prevents approximate or quantized values from ever silently leaking into exact or strict-IEEE code.
+2. **Statically error-bounded `@approx(relErr:, absErr:)` for general matmul and non-matmul code:** Generalizing fast approximations beyond matrix multiplication to `exp`, `log`, `sin`, `cos`, `tanh`, `sigmoid`, `gelu`, `softmax`, `sqrt`, `rsqrt`, division, and compound pure expressions. Using `zed-domains` input intervals and symbolic differentiation, the compiler verifies worst-case error bounds statically (in the style of FPTaylor and Daisy) and lowers to the fastest compliant target sequence—vectorized Remez minimax polynomials, SIMD lookup tables (`PSHUFB`/`VPERMB`/`TBL`), Newton-Raphson refinement, shift-add CORDIC on FPU-less MCUs, or **provably overflow-free `Fixed(m, n)` Q-format auto-integerization** where `zed-domains` proves every intermediate width safe from overflow.
+3. **Explicit storage quantization and verified GPU `fp64` emulation:** First-class `Fixed(intBits, fracBits)` (exact deterministic scaled integer semantics) and `Quant(elem, scale, rounding)` descriptors cover `i1` (binary XNOR-popcount), `1.58-bit` ternary (`{-1, 0, +1}`, BitNet-style zero-multiply LUT kernels), `i2`, `i4`, `i8`, `fp4`/`fp6`/`fp8`/`fp16`/`bf16`, OCP Microscaling (`MXFP4`/`MXFP6`/`MXFP8` with `E8M0` scales), Blackwell `NVFP4`, and explicitly seeded deterministic stochastic rounding (`#stochastic(seed:)`). On AI-focused GPUs where native `fp64` throughput is starved, opt-in CRT-based Ozaki II emulation (`arXiv:2609.37693`) accelerates `fp64` matrix multiplication up to 83× using `INT8`/`FP8`/`FP6`/`FP4` matrix units, guarded by verified hardware accumulator capabilities and optional static row-range proofs.
+
+---
+
+## 5. State, Time, and Incrementality: Generations, Ports, and DBSP Streams
+
+### Loops are values over generations
+
+A Zed loop describes one step from the previous frame (`x`) to the next (`x'`), seeded at step 0 by `initial`:
 
 ```zed
 sim = loop t {
@@ -142,99 +224,11 @@ sim = loop t {
 };
 ```
 
-The whole loop evaluates to a value. `sim.pos` gives the final position, `sim::frames` is the full history of every step, and `sim::len` is the step count. Reading the complete history requires a proved upper bound on the number of steps, which `while t < maxSteps` supplies; the `until pos'.x > bound` check stops the loop, yet bounds no step count on its own.
+The loop itself is a value: `sim.pos` is the final state, `sim::frames` is the step-indexed history (`Frame | #outOfBounds`), and `sim::len` is the step count. Early exits via `break;` evaluate cleanly on upstream-closure checkpoints so partially computed updates never leak or commit. Storage follows demand per variable: if nothing reads `sim::frames` and every read of `pos` finishes before `pos'` writes, the sliding window shrinks to zero and updates overwrite in place via Perceus reuse.
 
-Storage follows demand. For each loop variable independently, the compiler computes how many steps back the program actually reads and keeps only that window. If nothing reads `sim::frames` and the body reads only `x` to compute `x'`, the loop keeps at most one prior value of `x`. When every read of `x` finishes before the update, the window drops to zero and the update overwrites in place. A step can also look further back with `x[t-k]`, in which case the checker requires an `initial` boundary for every negative index that read can reach.
+### Ports are the sole boundary with the outside world
 
-## What the checker proves on every build
-
-Most compilers check types and push everything else onto runtime tests. Zed's checker proves much more on every build, with no annotations, and it reports what it could not settle instead of guessing.
-
-Because Zed is Turing-complete, no static analysis can decide every property of every program. Every check therefore ends in one of three states: proved, refuted with a counterexample, or undecided. Undecided is never treated as proved and never treated as false. The checker runs fixed procedures of its own and never executes the program's code to discover what it does. Those checking procedures are written in Zed as part of the standard prelude and run by the compiler's partial evaluator over a small built-in base, so every conforming compiler gives identical verdicts independent of machine speed, timing, or declaration order.
-
-On every build, the checker tracks failure atoms through every expression so unhandled failures surface in result types and incomplete `match` expressions fail with an example of an unhandled value. It tracks integer ranges, collection lengths, linear integer constraints, and congruences. Full linear integer arithmetic is exponential in the worst case, so the checker splits constraints into independent variable groups and applies fast, exact procedures where they fit: a complete solver for up to three variables, shortest-path potentials for two-variable difference or sum constraints (`±x ± y <= c`), and the Omega test run only while the constraint set does not grow, reporting anything beyond that as undecided. Whenever those checks prove an array index in bounds or a divisor nonzero, `#outOfBounds` or `#divByZero` drops out of the type.
-
-From demands on a function's result, the checker propagates preconditions backward to callers, and `@ensure` requires every check inside a definition to be discharged statically instead of being left as a runtime test. It rejects key collisions unless resolved, derives work and depth costs where it can, verifies that writes to a port commute or are ordered and that parallel reductions satisfy their algebraic laws, and enforces taint and secret-handling rules. A `?` placed anywhere an expression, type, guard, or proof belongs marks an unfinished hole: the build rejects the file while printing the expected type and every name in scope whose type fits.
-
-Every build also gives each definition two verdicts, whether it terminates and whether its live memory has a proved bound, and prints a concrete diverging input when it finds one:
-
-```zed
-// ✓ proved to end: n falls by 1 at each call and stays at least 0
-countDown(positional n: int[0..]) = if n == 0 { 0 } else { countDown(n - 1) + 1 };
-
-// warning: `halve(n - 2)` is not proved to end: with `n = 1` it calls `halve(-1)`, `halve(-3)`, ... forever
-halve(positional n: int) = if n == 0 { 0 } else { halve(n - 2) + 1 };
-
-// the signature of under50 carries a + b < 50, and every caller is checked against it
-@ensure under50(positional a, positional b) = (a + b).refine(v -> v < 50);
-ok = under50(10, 20);
-// no = under50(30, 30);   // ✗ rejected at the call: 30 + 30 is not < 50
-```
-
-Three build tiers control how strictly these findings are enforced. The default `zedc build` warns on any surviving `#bug`, any value or recursion depth without a proved memory bound, any written trust (`@assume`, `check: #off`, `@fair` on a port, or an ungranted foreign assertion), any foreign library running outside an isolated process (apart from the standard library's OS layer), any unproved `@equivalent` switch lacking test inputs, and any definition or wait not proved to end. `zedc build --strict` turns every one of those warnings into an error except termination and unbounded waits. `zedc build --total` rejects those too, including any wait without a timeout. Putting a finite `@timeout` on `main` guarantees the process stops, and the warning notes that fact, though `--total` still rejects it because a process killed by a deadline stops without producing a value. Explicit claims written by the author (laws, `@invariant`, and `@ensure`) must be proved in every build tier.
-
-## Error messages that show the fix
-
-A strict checker is only pleasant to use if its diagnostics tell you clearly what went wrong and what you can write instead. Every Zed error names the cause, traces each step by which the relevant facts reached the failing site, and prints types in ordinary Zed syntax. When it suggests fixes, it writes them as actual code, and it runs the checker on each suggestion first so every fix it offers compiles at that site.
-
-Given this function:
-
-```zed
-twice(x: int) = x * 2.0;
-```
-
-the compiler responds with:
-
-```text
-error: A decimal literal is never an `int`: `x : int * 2.0`. Try `twice(x: int) = x * 2` instead.
-```
-
-followed by the step-by-step derivation (noting that `2.0` is a decimal literal, that `*` expects matching carriers from `x: int`, and that Zed converts no number implicitly) and the full menu of verified replacements, such as changing `2.0` to `2`, converting `x` with `rat(x)`, or widening `x`'s type if callers allow it.
-
-## Numbers that never overflow or silently round
-
-Fixed-width integer overflow is a long-standing source of wrong results and security bugs. A Zed `int` has no fixed width and cannot overflow. Instead, its type tracks the range of values it can hold, and the compiler chooses the machine representation from that range: adding two `int[0..=255]` values yields `int[0..=510]`, which fits in 16 bits. Exact rationals (`rat`) are built in and have no size limit either.
-
-Zed performs no implicit numeric conversions. Writing `x: f64 = 9007199254740993;` fails to compile because `f64` cannot represent 2^53 + 1 without rounding. Writing `1 / 2` fails too: `/` is exact rational or floating-point division (integer division is `div`), and nothing in `1 / 2` says whether you want an exact rational or a float. The error offers verified fixes such as `1r / 2` for the exact rational one-half.
-
-Floating-point rounding is tracked statically as a facet on the type (see [Units of measure and facets](#units-of-measure-and-facets)). Whenever a float literal or operation may have rounded, its result carries `inexact()`, so functions that require exact binary values can reject rounded inputs at compile time:
-
-```zed
-c = 0.5f64 + 0.25f64;   // 0.75, exact: both are binary fractions, so no inexact()
-d = 0.1f64 + 0.2f64;    // 0.30000000000000004 with inexact()
-twice(x: f64 with inexact(false)) = x * 2.0;
-// u = twice(d);        // ✗ Rounded value at a parameter that refuses it: d rounded at 0.1f64 and +
-```
-
-The same static-fact mechanism tracks float steps that can produce NaN, overflow to infinity, divide by zero, underflow, or lose precision through cancellation or absorption. Marking a function `@fpstrict` turns any potential NaN into the failure atom `#NaN` and warns at each of the other hazards. For stricter numeric code, a `@checked` float type surfaces all of those conditions, along with infinity, as failure atoms that must be handled before the next operation. A `@checked` integer type caps its range and returns `#overflow` if a result leaves it.
-
-Complex numbers, quaternions, and octonions are built into the numeric library, and vectors and matrices carry their dimensions in their types, so multiplying matrices of incompatible shapes is caught at compile time.
-
-## Parallel reductions and bit-identical floats
-
-Splitting a reduction `xs >< (+)` across CPU cores requires knowing that `+` is associative; otherwise different groupings can produce different answers. Zed's checker does not trust comments or unchecked annotations. It attempts to prove an operator's algebraic laws (associativity, commutativity, idempotence, and identity) directly from its definition. Once proved, the compiler splits the reduction into a parallel tree across cores.
-
-User-defined combining functions receive the same analysis. If the checker proves your combining function associative, its reduction parallelizes automatically. If the operator breaks a required law, the build fails with a concrete counterexample: `xs >< ((a, b) -> a - b)` is refuted at `(0, 0, 1)`. Even left-to-right folds that carry running state can parallelize when their step has a small closed composition. For example, this maximum-prefix-sum fold:
-
-```zed
-xs.foldl((0, 0), ((s, b), x) -> (s + x, max(b, s + x)))
-```
-
-is recognized as a matrix product over the `(max, +)` semiring. Because matrix multiplication is associative, it runs as a parallel prefix scan without any annotation.
-
-Floating-point arithmetic does not fit this picture, because IEEE 754 addition is not associative. In most parallel runtimes, summing floats across 8 cores gives different low-order bits than summing them across 16 cores. By default, Zed keeps parallel float reductions deterministic. Every float reduction uses a canonical tree whose shape depends only on the element count, never on thread count or schedule, so the result is bit-identical across runs, machines, and core counts while still running in parallel with logarithmic depth. To keep the rest of the float path consistent, the compiler never contracts a multiply and an add into one rounding unless the code explicitly calls `fma`, and elementary functions such as `exp` and `sin` are correctly rounded.
-
-When you want a different point on the accuracy-versus-speed curve, you name the policy right on the reduction: `compensated` runs Neumaier's compensated summation on the same canonical tree for higher accuracy at roughly 1.5 times the cost, while `unordered` allows arbitrary grouping and ordering for speed and records that variation in the result's type:
-
-```zed
-total = readings >< (+);                  // canonical tree: same bits at any core count
-precise = readings >< (+) compensated;    // Neumaier summation on the same canonical tree
-fast = readings >< (+) unordered;         // any grouping or order; type records the variation
-```
-
-## Ports are the only outside world
-
-Code that can read the system clock, open a file, or hit a database from anywhere is hard to reason about and hard to test. In Zed, a program interacts with the outside world exclusively through *ports*: standard streams, files, clocks, sockets, databases, and child processes. Everything outside ports is pure. Execution begins at `main`, which receives the program's command-line arguments, environment, and standard streams:
+Files, standard streams, clocks, sockets, databases, and child processes enter a Zed program exclusively through explicit *ports*; everything outside ports is pure. Execution begins at `main(m: MainArgs)`, and two operations on the same port must either commute or be ordered by data dependency or `@after`:
 
 ```zed
 main(m: MainArgs) {
@@ -242,158 +236,87 @@ main(m: MainArgs) {
 }
 ```
 
-Two operations on the same port must either commute (as declared by the port kind) or be ordered by data dependency or `@after`, so external output never depends on thread scheduling.
-
-Because ports are explicit boundaries, tests can swap any port for plain data or a small function. Testing deadline logic against a fixed clock needs no mock framework:
+Because ports are ordinary values, tests substitute any port with plain data without a mock framework:
 
 ```zed
 late(positional deadline: Instant) -> bool = now().s > deadline.s
-  test with now = () -> Instant(s: 3600r) { Instant(s: 3599r) -> true, Instant(s: 3600r) -> false }
+  test with now = () -> Instant(s: 3600r) {
+    Instant(s: 3599r) -> true,
+    Instant(s: 3600r) -> false
+  }
 ```
 
-Persistent storage and wire decoding fit the same model. A database table is a typed partial map whose fields are checked against its SQL schema at build time, and byte streams decode through layered codecs whose round-trip laws the checker verifies:
+Persistent tables (`store(...)` checked against SQL schemas at build time), lossless layered codecs (`m.stdin::bytes.via(utf8Text().then(json(Event)))`), and operational resilience policies (`retry`, `hedge`, `breaker`, `rate`, `bound`, `timeout`) attach directly to ports. The checker rejects `retry` on non-idempotent operations, sizes every internal queue directly from the dependency graph (confining back-pressure strictly to external ports), and launches child processes directly from argument arrays with no shell.
+
+### DBSP incremental streams, waves, and live edits
+
+Because values are immutable facts keyed by keypath and generation, Zed unifies batch computation, streaming pipelines, spreadsheets, and reactive applications under one DBSP-inspired incremental engine:
+
+- **Algebraic delta fast path:** Collections lift internally to signed integer-weighted Z-sets; linear operators (including `map`, `where`, and `group`) incrementalize to themselves, joins incrementalize via bilinear delta rules, and group-invertible folds update in $O(1)$ per edit ($O(\log n)$ via augmented PAM trees for associative non-invertible folds).
+- **Content-addressed `@memoized` dirty cones:** User functions escapes fall back to BLAKE3 fact-addressed memoization (freed cleanly at `@memoizationArena` boundaries—no arbitrary LRU eviction) with compare-before-propagate cutoffs. Every incremental result is guaranteed identical to from-scratch recomputation.
+- **Live code edits (`Replay` and `Continue`):** A saved source edit arrives as an input wave. Under *Replay*, the runtime re-evaluates only the dirty cone over recorded port inputs (comparing prior outputs rather than re-emitting them); under *Continue* (for long-running services), compatible generation frames carry forward automatically while type-changed frames either run a type-checked `--migrate` function or restart cleanly along their dependent cone.
+
+---
+
+## 6. The Interleaved Check and Partial-Evaluation Compilation DAG
+
+### One evaluator replaces macros, templates, and `constexpr`
+
+C has preprocessor macros; C++ and Rust maintain separate restricted compile-time dialects (`constexpr`, `const fn`, proc macros). Zed has one evaluator (`mix`) for build time and run time alike. Any pure, checked expression whose inputs are known at build time—constant arithmetic, schema readers (`types = protobuf("schema/orders.proto"); type Order = types.Order;`), or generic type inspection (`T::shape`, `T::fields`)—evaluates directly at compile time and specializes away. The standard JSON decoder is ordinary Zed code over `T::shape`; for a concrete `struct User`, `mix` erases all generic dispatch into a dedicated decoder with no intermediate tree:
 
 ```zed
-orders: OrderId ->? { total: rat, note: Utf8String | #none }
-  with store(postgres(dbUrl, table: "orders", schema: sql("db/orders.sql")));
-events = m.stdin::bytes.via(utf8Text().then(json(Event)));
+struct User { id: int, name: Utf8String }
+u: User | #parseError(..) = Json.decode(text);
+ok: User | #parseError(..) = Json.decode("{\"id\": 5, \"name\": \"John\"}");   // folds at build time
 ```
 
-Ports also carry operational policies directly in the language: retries with backoff, hedged requests to a second peer, circuit breakers, and rate limits. The checker rejects `retry` on any operation that is not safe to repeat, such as writing to a raw socket or calling a stateful foreign function. Back-pressure lives only at ports, as in `input = m.stdin with bound(256, overflow: #block);`, because the compiler sizes every internal queue directly from the dependency graph (and rejects any program whose graph it cannot determine statically; a `bound` written on an internal queue is only checked against that derived size). Child processes are launched directly from argument arrays with no shell, and they never outlive the parent Zed process.
+Programs invoke the exact same specialization machinery at run time via `compile` (turning an interpreter for a regex, query, or rule set into native machine code keyed by content hash). Explicit deterministic work (`W`) and memory (`M`) switches decide only whether a static call runs at build time or remains in the residual program—never changing program meaning.
 
-## Incremental and live programs
+### Why checking and partial evaluation form one interleaved DAG
 
-When you edit one cell in a spreadsheet, you expect only the dependent cells to recalculate, and you expect the exact same answer a full recalculation would give. Zed programs work that way by default. Because values are never mutated in place, changing an input triggers recomputation only along its downstream cone in the dependency graph, and the incremental result always matches recomputing from scratch. Spreadsheets, build systems, and reactive user interfaces are ordinary Zed programs with no separate framework required.
+In a language with both static domain checking and general partial evaluation, compilation **cannot** be a linear `Check -> PE` or `PE -> Check` pipeline:
 
-Every value's keypath records the input, step, and element that created it. That lets a program inspect where any value came from and lets a debugger step backward through execution. Since a loop's history is a plain value, undo is a lookup in an earlier frame:
+- **Partial evaluation unlocks static checking:** Evaluating `n = f(40)` to `8` (tightening an abstract bound `3..=9`) discharges `i: int[0..<n]`, eliminates `#outOfBounds` and `#divByZero`, and unboxes integers to machine words; evaluating `protobuf("orders.proto")` defines `type Order` before downstream code can typecheck; evaluating `T::shape` prunes dead union arms before checking heterogeneous field accesses.
+- **Static checking unlocks partial evaluation:** `mix` never executes unchecked, impure, or non-terminating code; checking proves soundness, purity, and termination admission, narrows dynamic variables to constants (`if x == 5` yields singleton `5`), collapses unreachable branches, resolves overloaded callees, and establishes finite domains ("The Trick") for specialization.
 
-```zed
-run = loop t { while t < edits::len; initial doc = empty; doc' = doc.patch(edits[t]); };
-past = run::frames[run::len - 1].doc else empty;   // the document one edit ago
+Running the whole checker first under loose bounds and then re-checking after partial evaluation would duplicate work across every alternating layer. Instead, Zed compiles every program on a **single fine-grained, fact-level compilation DAG (`CompileDag`)** governed by a **zero-duplication PE-blocker barrier**:
+
+```mermaid
+flowchart TD
+    R["Resolve & Signatures"] --> C1["Check pure helper f\n(PE-quiescent: checked ONCE)"]
+    C1 -->|authorizes pure total call| P1["PE: eval n = f(40) -> 8"]
+    P1 -->|releases downstream cone| G["GuardSelect: if n < 10"]
+    G -.->|pruned: NEVER checked| DEAD["Dead else arm (skipped)"]
+    G -->|n = 8 known| C2["Check square(7) against int[0..<8]\n(checked ONCE, #outOfBounds discharged)"]
+    C2 -->|authorizes| P2["PE: eval last = square(7) -> 49"]
+    P2 --> C3["Check & elaborate consumers -> ZIR -> Native"]
 ```
 
-The source code of a running program is itself an input stream, so saving an edit arrives like any other input wave. By default (*Replay*), the runtime runs the edited program on the recorded inputs and recomputes only what changed, updating past values as well while comparing prior outputs instead of writing them again. For a long-running server that does not keep its full input history (*Continue*), the edited program resumes from its current frames. A generation variable keeps its state unless its type changed with no migration function provided; in that case it restarts from `initial`, along with every generation variable that depends on it, and the runtime reports every variable that was restarted, dropped, added, migrated, or renamed.
+- **Iterable facts** (`Sig`, recursive/loop `Domains`, `Effects`, on-demand `Cost`) solve once per SCC via WTO fixpoint iteration.
+- **Once facts** (`CheckNode`, `GuardSelect`, `Eval`, `Spec`, `Elab`, `Codegen`) run only when all upstream dependencies are final **and** no unexecuted PE node can still touch their inputs, types, or enclosing guards.
+- Because newly unlocked PE nodes execute eagerly ahead of higher-rank checker nodes, every check node executes **at most once per specialization instance** in $O((V + E) \log V)$ scheduling time, across arbitrarily many alternating layers. Any true cycle through a `Once` node (such as a type bound depending on the evaluation of a definition checked against that same bound) is caught via Tarjan SCC and deterministically rejected with the shortest cycle witness.
 
-Visualizers can draw any value in place as a picture whose elements carry their originating fact addresses. Clicking a drawn element jumps to the source line that produced it, selecting source highlights what it drew, and dragging an element on screen updates the literal in the source that controls it.
+---
 
-## Cost is part of the type
+## 7. Units, Facets, Security, and Vulnerabilities That Cannot Occur
 
-A function that feels instant on ten test items can turn out to be quadratic on ten thousand. Where its analysis applies, the Zed compiler derives each function's asymptotic work and depth as a symbolic bound over its input sizes, readable at compile time as `f::cost`. You can state an explicit bound with `@cost`, and the build fails if the derived bound exceeds it or cannot be bounded:
+### Physical units and unified facets
 
-```zed
-// ✗ rejected: the inner loop makes the cost O(n ^ 2), and the message offers @cost(O(n ^ 2))
-@cost(O(n))
-table(positional n: int[0..]) = for i in 0..<n { for j in 0..<n { i * j } };
-```
-
-Two related annotations tighten performance choices without sacrificing soundness. Placing `@equivalent` on a size-based `if` that switches between two implementations (say, insertion sort for small arrays and merge sort for larger ones) claims that both branches produce identical outputs. The checker tries to prove equivalence and rejects the build if it finds a counterexample. When it cannot prove equivalence, the program runs the `if` as written and `zedc test` compares both branches on the test inputs named in the annotation (omitting those inputs draws a warning in `zedc build` and fails `--strict`). Placing `@memoized` on a function asks the compiler to cache results by argument, and the build rejects it if the function can return different results for identical arguments, such as by reading a port.
-
-## Laws, invariants, and proofs
-
-Unit tests check the inputs you thought to write down. A *law* states a boolean property over typed parameters for every possible input, and the checker tries to prove it on every build:
-
-```zed
-law sixDivides(x: int) = (x^3 - x) mod 6 == 0;    // proved
-law fourDivides(x: int) = (x^3 - x) mod 4 == 0;   // ✗ refuted at x = 2, where x^3 - x is 6
-```
-
-Parameters can carry `where` guards to restrict the domain, as in `law noOverdraft(s: Account, t: Txn where t.amount > 0) = (apply(s, t) else s).balance >= 0;`. To discharge a law, the checker walks a fixed, deterministic sequence of methods from cheapest to strongest:
-
-1. Exhaustive evaluation over small finite domains whose members are listed in the source.
-2. Decision procedures for the types involved: linear integer arithmetic, polynomials, divisibility, bit operations, and lattice and algebraic normal forms. Recursive calls are unfolded at most once per path and never executed, so a law mentioning `ack(4, 2)` never tries to compute it.
-3. Rewriting with laws that have already been proved.
-4. Induction over recursive types, along the call structure of recursive functions, and over loop steps.
-5. Case splits on unions, `match` expressions, and conditionals.
-6. Bounded model checking up to bounds explicitly written in the program.
-7. Generated property tests over sampled inputs.
-8. A written or pinned proof verified by a small, independent proof kernel.
-
-A refuted law fails the build with its counterexample. An undecided law fails the build as well, reporting which step stopped and what goal remains; passing property tests alone never counts as a proof. You can either supply a proof or mark the claim as an explicit assumption with `@assume`, which the default build warns about and `zedc build --strict` rejects. Every proved law enters the optimizer as a valid rewrite rule.
-
-The same machinery checks other claims. `@invariant(p)` on a loop proves that `p` holds at initialization and across every step, then makes `p` available to laws about the loop's result:
-
-```zed
-sumTo(positional n: int[0..]) = loop {
-  initial i = 0;
-  initial s = 0;
-  while i < n;
-  @invariant(2 * s == i * (i + 1) && i <= n) s' = s + i + 1;
-  i' = i + 1;
-};
-law sumLoop(n: int[0..]) = 2 * sumTo(n).s == n * (n + 1);   // proved from the invariant
-```
-
-`@ensure` checks that refinements vanish statically, and writing a result type narrower than a function body's inferred type creates an obligation the checker must prove in the same way.
-
-When automatic steps stop short, you write a proof directly, either as a chain of equalities or by calling tactics such as `byInduction`, `bySimp`, and `byCases`. Tactics are ordinary Zed functions running at compile time that construct `Proof` values, as in Lean, so you can write your own without extending the trusted proof kernel. The kernel's verdict is pinned by content hash beside the source and rechecked whenever the code changes:
-
-```zed
-law square(ring: CommRing(T), a: T, b: T) = (a + b) * (a + b) == a * a + 2 * a * b + b * b
-proof {
-  (a + b) * (a + b)
-    == (a + b) * a + (a + b) * b
-    == a * a + b * a + (a * b + b * b)
-    == a * a + 2 * a * b + b * b
-}
-```
-
-Interfaces such as `CommRing` can include law members that every implementing value must satisfy. State machines check the same way TLA+ checks them: loop invariants express safety, uncontrollable environment choices enter as parameters, and any counterexample comes back as a step-by-step trace value you can replay in the debugger.
-
-## Tests in the language
-
-Tests in Zed live right beside the definitions they exercise as plain data tables mapping inputs to expected outputs:
-
-```zed
-double(positional x) = x * 2  test { 0 -> 0, 2 -> 4 }
-```
-
-Any test table can substitute ports with values, as shown in [Ports are the only outside world](#ports-are-the-only-outside-world). Because the dependency graph knows which functions depend on an edit, test runs re-execute only the affected slice.
-
-Three built-in tools push testing further than hand-picked cases. `zedc cover` inspects the checker's own branch scopes and reports every `if` and `match` arm as reached (with a concrete input), unreachable, or undecided. Marking a function over a finite domain with `@exhaustive` tests every input at build time; even all 2^32 inputs of a single-argument `f32` function finish in minutes. Finally, `zedc test --mutate` mutates one operator at a time (changing `+` to `-` or `<=` to `<`) and reports any mutant that neither the test tables nor the laws catch:
-
-```zed
-next(positional x: int) = x + 1;
-law nextGrows(x: int) = next(x) > x;
-```
-
-Here, mutating `+` to `-` is caught because `nextGrows` is refuted at `x = 0`. Changing `x + 1` to `x + 2` slips past and is reported as undetected, noting that `nextGrows` still holds. Adding `law nextExact(x: int) = next(x) == x + 1;` closes the gap and catches both.
-
-## Units of measure and facets
-
-Adding meters to seconds, or mixing pound-seconds with newton-seconds, is a common mistake that a compiler has all the information to prevent. Zed values can carry physical units that propagate through arithmetic automatically. A unit-polymorphic function written without annotations, such as `sq(x) = x * x`, accepts any ordinary ratio unit `u` and returns `u^2`, while rejecting shifted scales like `°C` and logarithmic units where squaring makes no physical sense. Conversion factors are computed exactly at compile time and rounded once on floats. Distinct kinds of quantity stay incompatible even when they share base dimensions, so torque (`N m #torque`) and energy (`J`, also `N m`) cannot be accidentally added.
-
-Temperature scales need their own rules because a temperature reading is a point on a shifted scale, not a difference. Subtracting two Celsius readings produces a difference in Kelvin, and converting to Kelvin shifts by 273.15, while adding two readings is rejected:
+Units of measure, taint, sort order, layout hints, and numeric precision are all instances of one mechanism—well-typed *facets* (`Facet(E, V)` and `Reduction(E, R, V)`) checked uniformly alongside types. Physical units track rational exponents over base dimensions (`ℚⁿ`) with lossless compile-time rescaling, distinct quantity kinds (so torque and energy cannot be added), and affine temperature rules:
 
 ```zed
 noon = 20.0f64 with units("°C");
 morning = 12.5f64 with units("degC");
-rise = noon - morning;                       // 7.5 with units("K")
-absolute = noon.to("K");                     // 293.15 with units("K")
-// both = morning + noon;                    // ✗ No `+` of two point readings
+rise = noon - morning;                 // 7.5 with units("K")
+absolute = noon.to("K");               // 293.15 with units("K")
+// bad = morning + noon;               // Compile error: cannot add two affine point readings
 ```
 
-Comparing two values of the same numeric type in different units of the same kind works automatically whenever their ratio is an exact rational, so `7 bit < 1 B` evaluates cleanly without rounding either side. Comparisons whose ratio involves π (such as degrees against radians) require an explicit `.to(...)` so the rounding site is visible. Comparing a point reading in `°C` with a value in `K` also requires `.to(...)`, since `K` could mean either an absolute temperature or a difference; two point readings on the same underlying scale, such as `°C` and a program-defined `°F`, compare directly as readings. Logarithmic values compare only within the same logarithmic unit.
+Dropping a removable facet must be written explicitly with `without`, and the checker verifies the value actually carries the facet being removed (`"${n without units("m")}"`).
 
-Units are one instance of a broader mechanism called *facets*: typed properties attached to ordinary types and checked by one unified engine instead of separate type systems. Taint (untrusted input or secrets), sort order (such as descending or locale collation), and `inexact` (rounding on floats) are all facets too. Dropping a removable facet must be written explicitly with `without`, and the checker confirms the value actually carries the facet being dropped:
+### Taint, constant-time crypto, and hash-pinned dependencies
 
-```zed
-n = 1200 with units("m");
-label = "${n}";                              // "1200 m"
-column = "${n without units("m")}";          // "1200"
-```
-
-## Secrets, untrusted input, and dependencies
-
-Security bugs usually come from three sources: untrusted data reaching a sensitive sink, secret keys leaking through timing side channels, and third-party dependencies doing more than they were asked to do. Zed addresses all three at compile time.
-
-Data arriving from an untrusted source carries a taint facet. Taint propagates through every operation that reads the value, including implicit control-flow dependencies through `if` and `match` branches, until the value passes through a declared sanitizer. SQL injection therefore fails to compile:
-
-```zed
-// rows = exec(db, "SELECT * WHERE name = " ++ userName);   // ✗ untrusted input reaches a clean sink
-rows = exec(db, "SELECT * WHERE name = " ++ sanitize(userName));
-```
-
-Cryptographic secrets face a different threat: an attacker can infer key bytes from branch timing, cache-line access patterns, or variable-time CPU instructions. Functions marked `@cryptosafe(#secret)` are checked all the way down to machine code so that branches, memory addresses and allocations, operands of variable-time instructions (such as division or floating point), and early exits or port calls cannot depend on values tainted `#secret`. On return, the runtime wipes those secret bytes from both memory and registers:
+Untrusted inputs carry a monotone taint facet (`#clean < #untrusted`) that propagates through both data and control flow until cleared by a declared `@sanitizer`, stopping SQL and command injection statically. Functions marked `@cryptosafe(#secret)` are verified down to machine instructions so no branch, memory address, allocation size, or variable-time instruction depends on `#secret` values, and secret buffers and registers are wiped on return:
 
 ```zed
 type SecretByte = u8 with taint(#secret);
@@ -402,183 +325,115 @@ tagsMatch(expected: [SecretByte; 16], got: [SecretByte; 16]) =
   (0..<16).map(i -> bitXor(expected[i], got[i])) >< bitOr == 0;
 ```
 
-Third-party libraries are constrained by content addressing and explicit capabilities. When you import a unit, the build records the content hash of the resolved code directly in the import line, so an upstream change cannot enter the build unnoticed. Without an explicit grant in the project manifest, an imported dependency has no access to foreign libraries, stores, or ports of its own; it can touch only the ports its callers hand it. Updating an import to a new hash reports every export whose type, proof grade, or reached ports changed (flagging any port the manifest does not grant) and runs the previous version's test tables against every export that kept its name and type:
+Third-party imports are pinned by canonical BLAKE3 `@hash` lockfiles (`zed.pins`) and receive zero ambient access to files, networks, stores, or foreign libraries unless explicitly granted in `zed.manifest`. Updating a dependency diff-checks every exported type, proof grade, and port capability and re-runs the prior version's test tables.
 
-```zed
-// the build writes the hash; any change to the library produces a new hash
-import geometry.shapes @hash("…");
-```
+### Vulnerabilities that cannot occur in Zed
 
-## Vulnerabilities that cannot occur in Zed
+MITRE's Common Weakness Enumeration (CWE List Version 5.0, October 2026) catalogs 955 weaknesses, and the OWASP Top 10:2025 groups the major web-application risks. Excluding hardware, deployment, and process entries outside a language's control, 434 entries concern what a program does. Of those, **166 cannot be written in Zed at all**, and another **81 require an explicit, searchable source escape** (foreign code, declared taint/secrets, or an explicit trust waiver rejected by `zedc build --strict`).
 
-MITRE's Common Weakness Enumeration (CWE List Version 5.0, October 2026) names 955 kinds of weakness that lead to security flaws, and the OWASP Top 10:2025 groups the risks of web applications into ten categories ranked by how often they occur and how much harm they do. Excluding the entries about hardware, deployment, and development process, none of which a programming language controls, 434 entries concern what a program does. Of those, 166 describe code that cannot be written in Zed at all. Another 81 can occur only where the code uses an explicit escape: foreign code, a value declared secret or tainted, or a trust annotation that the default build warns about and `zedc build --strict` rejects. Each escape appears in the source, and a text search finds it.
-
-The table lists classes of vulnerability behind several well-known attacks, each with example CVEs, and the Zed rule that makes it impossible. In C and C++, the memory, arithmetic, type, and concurrency rows are mistakes the programmer must take care to avoid. In Java, JavaScript, and Python, the memory errors are gone, but the reflection, mutation, and shell errors remain.
+The table lists classes of vulnerability behind well-known attacks, each with example CVEs, and the Zed rule that prevents it:
 
 | Vulnerability | CVEs | Why it cannot happen in Zed |
 |---|---|---|
-| Out-of-bounds read (CWE-125) | Heartbleed (CVE-2014-0160): OpenSSL copied up to 64 KB of memory past a heartbeat record into its reply, leaking private keys and passwords | This class of vulnerability is impossible in Zed, and checked when the program is compiled: either the checker proves `i` is in range, or the type of `a[i]` includes `#outOfBounds` and the checker requires the program to say what happens on a miss. No Zed program reads a memory address, so no read can reach past an array. Only foreign code can. |
-| Out-of-bounds write and heap overflow (CWE-787, CWE-122) | The libwebp overflow (CVE-2023-4863), exploited through crafted images; sudo's "Baron Samedit" heap overflow (CVE-2021-3156), caused by an off-by-one error in argument parsing | These classes of vulnerability are impossible in Zed, by the same compile-time rule: a write names a key, and either the checker proves the key is in the domain, or the write gives a failure value that the checker requires the program to handle. No write can reach a neighboring object. |
-| Use after free, double free and uninitialized use (CWE-416, CWE-415, CWE-457, CWE-908) | The Internet Explorer use after free (CVE-2014-1776), exploited before a patch existed | These classes of vulnerability are impossible in Zed. The whole data dependency graph of a program is determined statically, when the program is compiled, and must be acyclic ([The Fundamental Principle](Solving-the-Multicore-Dilemma#the-fundamental-principle)). No operation runs before the values it reads are complete, so no value can be read uninitialized. No program frees memory: because the graph is acyclic, reference counting on it is exact, and a value is released after its last reader finishes, never before ([Memory without a garbage collector](Solving-the-Multicore-Dilemma#memory-without-a-garbage-collector)). Only a foreign pointer marked `@borrowed` can outlive its owner. |
-| Null pointer dereference (CWE-476 in OWASP A10:2025) | Linux kernel CVE-2009-2692: a socket operations table left out a function pointer, so the field was NULL, and calling it gave a local user root privileges | This class of vulnerability is impossible in Zed: there is no null. Absence is an atom such as `#none` or `#notFound` that the type requires the program to handle, which the checker enforces when the program is compiled. |
-| Integer overflow and wraparound (CWE-190, CWE-191, CWE-680) | The BEC token (CVE-2018-10299): `batchTransfer` multiplied a recipient count by an amount, the product wrapped to zero, and the balance check passed while 2^256 tokens were created | These classes of vulnerability are impossible in Zed: `int` has no fixed width and cannot overflow, and its type carries its range, which the checker tracks when the program is compiled. In a `@checked` type with a fixed range, the checker gives each operation that may leave the range a type that includes `#overflow`, and requires the program to handle it; no value wraps. |
-| Race conditions (CWE-362 in OWASP A06:2025, CWE-366) | Dirty COW (CVE-2016-5195): a race in the Linux kernel's copy-on-write handling let any local user write to read-only files that user could read | These classes of vulnerability are impossible in Zed: no value can be changed in place. Two contributions to one key merge only through a declared reducer, and two operations on one port must commute or be ordered by a data dependency. |
-| Type confusion (CWE-843, CWE-704, CWE-681) | Chrome's V8 engine (CVE-2021-30551), exploited to corrupt the heap from a web page | These classes of vulnerability are impossible in Zed: no cast reinterprets a value, no number converts implicitly, and a type test narrows the type by set arithmetic, so a value is always read as the type it has. |
-| OS command injection through a shell (CWE-78; OWASP A05:2025) | Shellshock (CVE-2014-6271): Bash ran commands appended to function definitions in environment variables, reached through web servers that ran CGI scripts | This class of vulnerability is impossible in Zed: a child process starts from an array of arguments, with no shell, so no text a program builds passes through a shell's parser. |
-| Deserialization of untrusted data (CWE-502; OWASP A08:2025) | Oracle WebLogic (CVE-2015-4852): a serialized Java object in a network message ran arbitrary commands through classes in Apache Commons Collections | This class of vulnerability is impossible in Zed: there is no runtime reflection. A decoder is specialized at build time to build only the type the program names, and no byte of the input can name a class or code to run. |
-| Changing fields chosen by input (CWE-915 in OWASP A08:2025, CWE-470 in OWASP A05:2025) | Spring4Shell (CVE-2022-22965, which NVD files as CWE-94): request parameters followed the property path `class.module.classLoader` to Tomcat's logging settings and made Tomcat write a web shell | These classes of vulnerability are impossible in Zed: fields are fixed by the type, a decoder sets only declared fields, and no string from input selects a field or a class. |
-| Format string from input (CWE-134) | sudo (CVE-2012-0809): the program name was put into a format string passed to `vfprintf`, so `%n` in it wrote to memory | This class of vulnerability is impossible in Zed: no function reads text made at run time as a format string. String interpolation, `"${x}"`, is syntax for `++` and a type conversion, fixed when the program is compiled. |
-| Malicious code in a dependency (CWE-506; OWASP A08:2025) | The xz backdoor (CVE-2024-3094), hidden in release tarballs and inserted during the build | A dependency can do nothing the manifest does not grant: it has no port, no foreign call, and no build step of its own unless the manifest grants them. An import is pinned by its content hash, the checker never runs a program's code, and updating a pinned dependency lists each export whose type or set of ports changed. |
-| Timing that reveals a secret (CWE-208) | Lucky Thirteen (CVE-2013-0169): the time that TLS and DTLS implementations using CBC mode took to reject a malformed record revealed plaintext | This class of vulnerability is impossible in code marked `@cryptosafe(#secret)`: no branch, memory address, allocation size, or variable-time instruction may depend on a value tainted `#secret`, and the compiler checks this down to the machine code. |
+| Out-of-bounds read (CWE-125) | Heartbleed (CVE-2014-0160): OpenSSL copied up to 64 KB of memory past a heartbeat record into its reply, leaking private keys and passwords | This class of vulnerability is impossible in Zed, and checked when the program is compiled: either the checker proves `i` is in range, or the type of `a[i]` includes `#outOfBounds` and the checker requires the program to handle a miss. No Zed program reads raw memory addresses; only foreign code can. |
+| Out-of-bounds write and heap overflow (CWE-787, CWE-122) | The libwebp overflow (CVE-2023-4863), exploited through crafted images; sudo's "Baron Samedit" heap overflow (CVE-2021-3156), caused by an off-by-one error in argument parsing | These classes of vulnerability are impossible in Zed, by the same compile-time rule: a write names a key, and either the checker proves the key is in the domain, or the write yields a failure value that the program must handle. No write can reach a neighboring object. |
+| Use after free, double free and uninitialized use (CWE-416, CWE-415, CWE-457, CWE-908) | The Internet Explorer use after free (CVE-2014-1776), exploited before a patch existed | These classes of vulnerability are impossible in Zed. A program's data dependency graph is determined statically and must be acyclic ([The Fundamental Principle](Solving-the-Multicore-Dilemma#the-fundamental-principle)). No operation runs before its inputs are complete, so nothing is read uninitialized. Because the graph is acyclic, reference counting is exact and values release only after their last reader finishes ([Memory without a garbage collector](Solving-the-Multicore-Dilemma#memory-without-a-garbage-collector)). Only a foreign pointer marked `@borrowed` can outlive its owner. |
+| Null pointer dereference (CWE-476 in OWASP A10:2025) | Linux kernel CVE-2009-2692: a socket operations table left out a function pointer, so the field was NULL, and calling it gave a local user root privileges | This class of vulnerability is impossible in Zed: there is no null. Absence is a typed atom such as `#none` or `#notFound` that the compiler requires the program to handle explicitly. |
+| Integer overflow and wraparound (CWE-190, CWE-191, CWE-680) | The BEC token (CVE-2018-10299): `batchTransfer` multiplied a recipient count by an amount, the product wrapped to zero, and the balance check passed while 2^256 tokens were created | These classes of vulnerability are impossible in Zed: `int` has arbitrary precision and cannot overflow, and its range is tracked at compile time. In a `@checked` fixed-range type, any operation that may leave the range includes `#overflow` in its result type and must be handled; no value silently wraps. |
+| Race conditions (CWE-362 in OWASP A06:2025, CWE-366) | Dirty COW (CVE-2016-5195): a race in the Linux kernel's copy-on-write handling let any local user write to read-only files that user could read | These classes of vulnerability are impossible in Zed: no value is mutated in place. Multiple contributions to one key merge only through a declared reducer, and operations on one port must commute or be ordered by data dependency. |
+| Type confusion (CWE-843, CWE-704, CWE-681) | Chrome's V8 engine (CVE-2021-30551), exploited to corrupt the heap from a web page | These classes of vulnerability are impossible in Zed: no cast reinterprets raw bits, no number converts implicitly, and every type test narrows via sound set arithmetic. |
+| OS command injection through a shell (CWE-78; OWASP A05:2025) | Shellshock (CVE-2014-6271): Bash ran commands appended to function definitions in environment variables, reached through web servers that ran CGI scripts | This class of vulnerability is impossible in Zed: child processes start from an explicit argument array with no shell, so program-constructed text never passes through a shell parser. |
+| Deserialization of untrusted data (CWE-502; OWASP A08:2025) | Oracle WebLogic (CVE-2015-4852): a serialized Java object in a network message ran arbitrary commands through classes in Apache Commons Collections | This class of vulnerability is impossible in Zed: there is no runtime reflection. Every decoder specializes at build time to construct only the static target type, and input bytes can never name a type or code to execute. |
+| Changing fields chosen by input (CWE-915 in OWASP A08:2025, CWE-470 in OWASP A05:2025) | Spring4Shell (CVE-2022-22965, filed by NVD as CWE-94): request parameters followed `class.module.classLoader` to Tomcat's logging settings and wrote a web shell | These classes of vulnerability are impossible in Zed: struct fields are fixed by the static type, decoders populate only declared fields, and no runtime string can select a field or class. |
+| Format string from input (CWE-134) | sudo (CVE-2012-0809): the program name was passed into a `vfprintf` format string, allowing `%n` to write to memory | This class of vulnerability is impossible in Zed: no function interprets runtime text as a format string. String interpolation `"${x}"` desugars at compile time into `++` and explicit conversions. |
+| Malicious code in a dependency (CWE-506; OWASP A08:2025) | The xz backdoor (CVE-2024-3094), hidden in release tarballs and inserted during the build | A dependency can do nothing the manifest does not grant: it has no port, foreign call, or build step of its own unless granted. Imports are pinned by content hash, the checker never runs untrusted user build scripts, and re-pinning reports every changed export or port capability. |
+| Timing that reveals a secret (CWE-208) | Lucky Thirteen (CVE-2013-0169): the time that TLS/DTLS CBC padding checks took to reject malformed records leaked plaintext | This class of vulnerability is impossible in code marked `@cryptosafe(#secret)`: no branch, memory address, allocation size, or variable-time instruction may depend on a `#secret`-tainted value, verified down to machine code. |
 
-The same rules prevent several more entries: division by zero (CWE-369) gives `#divByZero` unless the checker proves the divisor is not zero, and the checker requires the program to handle it, a `match` with no case for a value is rejected and no case falls through into the next (CWE-478, CWE-484), an assignment cannot be written where a condition belongs because `=` is a statement (CWE-481), a duplicate key in a literal is a compile error (CWE-462), and code from outside the project reaches no port or foreign library unless the manifest grants access (CWE-829, OWASP A08:2025).
+The same rules eliminate division by zero (CWE-369), non-exhaustive `match` and switch fallthrough (CWE-478, CWE-484), assignment in conditions (CWE-481), duplicate keys in literals (CWE-462), and ungranted remote/local capability escapes (CWE-829).
 
-## Types are sets of values
+---
 
-In Zed, a type is a set of values. You combine types with union (`|`), intersection (`&`), and difference (`\`), and one type is a subtype of another when every value in the first belongs to the second. There is no nominal class hierarchy to design up front.
+## 8. Cost Bounds, Laws, Proofs, Tests, and Verifiable Optimization
 
-Conditionals in `if` and `match` narrow types directly by set arithmetic: testing `v is T` narrows the true branch to `old & T` and the false branch to `old \ T`. An incomplete `match` is rejected with a concrete example of an uncovered value. Structs can also attach laws that every constructed value must satisfy:
+### Cost bounds, termination, and build tiers
 
-```zed
-struct Span { lo: int, hi: int, law ordered() = lo <= hi }
-```
-
-Recursive union types automatically support `.fold`, which traverses a structure bottom-up and passes your combining function each node with its recursive children already folded.
-
-## Partial evaluation replaces macros
-
-C has preprocessor macros, C++ has templates and `constexpr`, and many other languages add a separate compile-time dialect alongside the main language. Zed uses one evaluator for everything. Any expression whose inputs are known at build time is evaluated then by the same evaluator that runs the program. Constants, specialized code, generic serializers, and compile-time type inspection (`T::shape`) all come from partial evaluation, leaving no need for macros or templates.
-
-The standard JSON decoder illustrates how this works. It is ordinary Zed code that inspects `T::shape` and `T::fields` to see what a struct looks like. When the target type is known at build time, partial evaluation strips away the generic dispatch and emits a dedicated decoder for that struct alone. When the input text is also a literal, the entire parse folds into a constant:
+On every build, the checker reports termination and peak-live-memory verdicts per definition (with concrete diverging witnesses such as `n = 1` for `halve(n - 2)` when `n: int`). Where demanded by `f::cost`, `@cost`, `@noalloc`, `@preallocated`, or `@stack`, the compiler derives symbolic asymptotic work and depth bounds over input sizes and rejects violations:
 
 ```zed
-struct User { id: int, name: Utf8String }
-// specializes to a direct decoder for User, with no intermediate JSON tree
-u: User | #parseError(..) = Json.decode(text);
-// input is known at build time, so this folds to a constant User value
-ok: User | #parseError(..) = Json.decode("{\"id\": 5, \"name\": \"John\"}");
+// Compile error: derived cost is O(n ^ 2), exceeding @cost(O(n))
+@cost(O(n))
+table(positional n: int[0..]) = for i in 0..<n { for j in 0..<n { i * j } };
 ```
 
-If a build-time evaluation exceeds the compiler's partial-evaluation budgets, it stays in the residual program and runs at runtime, producing the exact same result. When a static check depends on a value that exceeded a budget, the build stops with an error naming the budget, because every static check must settle at compile time. The checker's own prelude procedures run on this same evaluator, though they treat user code strictly as syntax data and never call it; a check only asks the evaluator for program values it needs, such as a bound `n` in `int[0..=n]`. Programs can also invoke the same specialization machinery at runtime via `compile`.
+Three clear build tiers govern enforcement:
+- **`zedc build`** (default): rejects type, range, collision, and explicit law/claim failures; warns on surviving `#bug`, unbounded memory, unisolated foreign calls, `@assume` waivers, or undetermined termination.
+- **`zedc build --strict`** (production): turns every warning except intentional long-running service loops into a hard compile error.
+- **`zedc build --total`** (contracts, real-time, hardware synthesis): adds proved termination (structural recursion, inferred ranking measure, or explicit `@measure`/fuel) and finite timeouts on every wait.
 
-## Algebra under the syntax
+### Laws, inline tests, and sealed proof checking
 
-Category theory and abstract algebra explain why program transformations preserve meaning, yet languages that expose monads, functors, and natural transformations on the surface often end up hard to read. Zed puts the algebra in the compiler and keeps the syntax plain. No Zed program names a categorical concept; you encounter the math only as simple, consistent rules and clear error messages.
-
-Every core rule in the language reflects a mathematical property. A reduction `xs >< op` is the unique homomorphism out of a list (or, when `op` is commutative, out of an unordered bag) that respects `op`, which is why every valid parallel split gives the same answer. On a recursive type, `.fold` is the unique function satisfying its fold equation, so the compiler can fuse folds and prove equalities between them without induction:
+A `law` asserts a property for all inputs of its parameter types and is checked through a fixed, deterministic ladder (finite enumeration, polynomial/domain decision procedures, proved-law rewriting, structural/loop induction, case splits, bounded model checking, and written `proof { }` certificates checked by an isolated tiny-TCB proof kernel `zed-verify`):
 
 ```zed
-type Tree = #leaf | Node;
-struct Node { l: Tree, v: int, r: Tree }
-size(positional t: Tree) = t.fold(n -> match n { #leaf -> 0, Node(l:, r:) -> 1 + l + r });
-mirror(positional t: Tree) =
-  t.fold(n -> match n { #leaf -> #leaf, Node(l:, v:, r:) -> Node(l: r, v:, r: l) });
-// proved without induction: both sides satisfy size's fold equation, and that fold is unique
-law sizeMirror(t: Tree) = size(mirror(t)) == size(t);
+law sixDivides(x: int) = (x^3 - x) mod 6 == 0;    // proved
+law fourDivides(x: int) = (x^3 - x) mod 4 == 0;   // refuted at x = 2 (x^3 - x == 6)
+
+@invariant(2 * s == i * (i + 1) && i <= n)
 ```
 
-Key transformations follow the same discipline. Pushing keys (`rekey`), pulling by lookup, and grouping are linked by adjunctions, and the collision rule is the condition under which pushing keys still produces a single-valued map (the key map is one-to-one, or a reducer merges collisions). A join followed by a reduction is a matrix product over a semiring, such as `(max, +)` for longest paths or `(min, +)` for shortest paths, so it parallelizes like matrix multiplication. Generic functions that only rearrange values commute with `map` by naturality, letting the compiler slide operations through maps. In the checker, the adjunction between image and preimage turns a demand on an output into the weakest precondition on inputs, while failure follows the exception-monad laws so checks move safely across operations.
+Lightweight unit tests sit right beside functions as input-output tables (`double(positional x) = x * 2 test { 0 -> 0, 2 -> 4 }`), paired with scope-exact branch coverage (`zedc cover`), full-domain checking over small types (`@exhaustive`), and automated mutation testing (`zedc test --mutate`).
 
-Time and change share the same roots. Incremental recomputation and automatic differentiation are both derivatives, and reverse-mode differentiation is the transpose of the graph's push and pull edges. When a fold uses a group operation such as integer `+`, single-element edits update the aggregate in constant time by subtracting the old value and adding the new.
+### Algebra under the syntax and verifiable optimization
 
-Because two algebraically equal programs can have very different run times, the optimizer never treats a rewrite as free. It applies proved laws inside an e-graph, a structure holding many equivalent forms at once, and extracts the form with the lowest cost according to the cost model. A small certificate checker, separate from the optimizer, independently verifies every rewrite step.
+Category theory and abstract algebra govern Zed's optimizer while staying completely out of the surface syntax. Reductions are unique homomorphisms out of lists or bags; recursive `.fold` satisfies its unique fold equation (proving `size(mirror(t)) == size(t)` without manual induction); joins followed by reductions form semiring matrix products; and reverse-mode automatic differentiation is the transpose of the graph's edges.
 
-## Calling foreign code
+Because algebraically equal programs can have very different costs, Zed's optimizer (`zed-opt`) applies proved algebraic laws, Weld-style loop/builder fusion, and congruence-closure e-graph equality saturation, selecting the lowest-cost plan according to the cost model. Critically, **the optimizer is untrusted**: every rewrite and fusion emits a compact certificate independently checked by the sealed **`zed-verify`** crate (which shares zero rewrite or solver code with `zed-opt`).
 
-Calling into C is where memory safety usually ends. Zed keeps the boundary explicit and predictable. When Zed reads through a pointer received from C, a misaligned address halts the program immediately with a fixed exit status (3), and a null pointer where the declared type forbids null evaluates to `#invalid`. Assumptions that no runtime read can verify, such as whether a C struct matches the declared layout, are recorded as stated assumptions on the foreign declaration and listed in the build report.
+---
 
-Ownership across the boundary follows clear defaults. Arguments passed to C are lent for the duration of the call unless the signature declares that C retains them. A pointer returned from C is copied at return unless its type attaches a release function, it is memory Zed lent earlier and C is handing back, or the signature marks it `@borrowed`:
+## 9. Grammars, Symbolic Math, Foreign Interop, Targets, and Self-Hosting
 
-```zed
-@foreign struct Sample { t: u64, value: f64 }
-@foreign("sensor", "sensor_free") @nonblocking
-freeSamples: (p: Ptr([Sample] with length(1024))) -> #ok | #lost;
-@foreign("sensor", "sensor_read")
-readSamples: (count: i32) -> Ptr([Sample] with length(1024)) with release(freeSamples);
-```
+### Bijective grammars
 
-Zed restores its pinned floating-point environment whenever a foreign call returns, so C libraries compiled with aggressive math flags cannot silently alter rounding modes in Zed code. To prevent a buggy C library from taking down the whole program, adding `isolate: true` runs the library in a separate child process and turns crashes into ordinary failure values such as `#signal`. An isolated library can also be confined with `restrict`, using the operating system's sandboxing controls to limit files, networking, and subprocesses. Going the other direction, Zed packages export cleanly to C with a generated header.
-
-## Grammars
-
-Hand-written parsers and printers for the same data format almost always drift apart over time. In Zed, a single `grammar` declaration on a struct produces both its parser and its printer, with the round-trip guarantee that serializing a value and parsing the result returns the original value. For that guarantee to hold on unions and choices, the canonical text emitted for each alternative must parse back to that same alternative; the checker verifies this emission-disjointness wherever it can and reports any case it cannot discharge:
+One `grammar` declaration on a struct generates both its parser and its canonical printer, checking emission-disjointness statically so `T.parse(v.serialize) == v` holds by construction—for both text and endian-pinned binary wire formats:
 
 ```zed
 struct Vec3 grammar { "(" x: f64 "," y: f64 "," z: f64 ")" }
-v = Vec3.parse("(1.0, 2.0, 3.0)") else Vec3(x: 0.0, y: 0.0, z: 0.0);
-s = v.serialize;   // "(1.0,2.0,3.0)"
+v = Vec3.parse("(1.0, 2.0, 3.0)") else #parseError -> Vec3(x: 0.0, y: 0.0, z: 0.0);
+s = v.serialize;
 ```
 
-Grammars cover binary wire formats using the same bit-width, endianness, and length facets used for foreign structs. String types can also be constrained by a grammar directly, replacing ad-hoc regular expressions with checked types such as `type Ident = Utf8String matching grammar { alpha (alpha | digit)* };`.
+### Symbolic math and automatic differentiation over `::zir`
 
-## Symbolic math and differentiation
-
-Because a function's syntax tree is ordinary data via `::source`, programs can inspect functions as mathematical formulas. A symbolic algebra library written in Zed handles simplification, expansion, factoring, substitution, differentiation, series expansion, integration, and equation solving. Every algebraic step carries a justification verified by the proof kernel, and the function's parameter types serve directly as the mathematical assumptions:
+While `::source` exposes the raw concrete syntax tree (with comments and layout) for formatting and diagnostics, **`::zir`** exposes a declaration's canonical, name-resolved, hash-consed DAG as ordinary data. A symbolic algebra and automatic-differentiation library written in Zed performs simplification, differentiation, integration (`integral` returning kernel-verified antiderivatives or `#noClosedForm`), forward-mode `jvp`, reverse-mode `vjp`/`gradient`, and Hessian-vector products `hvp`—using parameter types directly as mathematical assumptions and surfacing non-differentiable kinks (`#notDifferentiable`) explicitly:
 
 ```zed
-p = ((x: rat) -> (x + 1r)^2)::source;
-e = expand(p);       // the tree of (x: rat) -> x^2 + 2r * x + 1r
-d = derivative(p);   // the tree of (x: rat) -> 2r * x + 2r
-i = integral(p);     // the tree of (x: rat, c: rat) -> x^3 / 3r + x^2 + x + c
-f = compile(i);      // the compiled function itself
+loss = ((w: [f64]) -> w.map(x -> x * x) >< (+))::zir;
+g = gradient(loss);   // canonical ZIR for (w: [f64]) -> w.map(x -> x + x)
 ```
 
-`integral` returns an antiderivative with a constant of integration `c`, backed by a kernel-checked proof that differentiating the result yields the original formula and that the antiderivative is defined wherever the formula is. When no closed form can be produced, it returns `#noClosedForm` with one of three specific reasons: the antiderivative leaves the number type (`x` over `int` integrates to `x^2 / 2`, which is not an `int`), no elementary antiderivative exists (as with `exp(x^2)`, accompanied by a proof), or the expression lies outside the fragment the library decides. As with any operation that can only fail, an integration call that always produces `#noClosedForm` is a compile error:
+### Explicit, isolated C interop
 
-```zed
-// ✗ always #noClosedForm(why: #notInCarrier): x^2 / 2 is not an int
-// bad = integral(((x: int) -> x)::source);
-```
+Calling C never silently breaks Zed's safety guarantees. Pointer reads check alignment and nulls, ownership rules (`@borrowed`, `release`, `keeps`, `consumes`) are explicit, foreign calls restore Zed's pinned floating-point environment on return, and marking a foreign library `isolate: true` runs it in a sandboxed child process that turns crashes into ordinary `#signal` failure values. Exporting Zed libraries to C (`@export("c")`) uses a symmetric flat arena that preserves DAG sharing in $O(N)$ space rather than exploding shared graphs exponentially.
 
-Because parameter types act as assumptions, `((x: int, y: int[1..]) -> (x * y) div y)::source` simplifies cleanly to `x`. On floating-point formulas, real-number identities are applied only when explicitly requested, because rewriting floats under real algebra changes the rounded function they compute.
+### One IR across every hardware target
 
-Automatic differentiation uses the exact same `::source` representation for forward mode (`jvp`), reverse mode (`vjp` and `gradient`), and Hessian-vector products (`hvp`):
+Because ZIR preserves the dependency graph, static domains, algebraic laws, and cost expressions, one source program compiles across multicore CPUs (x86-64, ARM64, RISC-V), WebAssembly (including browser-hosted tooling and SIMD128 quantized LUTs), GPUs (with opt-in quantized, microscaling, and Ozaki II `fp64` kernels), distributed clusters (automatically splitting client/server RPC boundaries along keypath cuts), FPU-less microcontrollers (with provably overflow-free `Fixed(m, n)` auto-integerization and CORDIC), and `--total` hardware synthesis.
 
-```zed
-loss = ((w: [f64]) -> w.map(x -> x * x) >< (+))::source;
-g = gradient(loss);   // a tree equal to (w: [f64]) -> w.map(x -> x + x)
-h = hvp(loss);        // a tree equal to (w: [f64], v: [f64]) -> v.map(y -> y + y)
-```
+### Modular self-hosting (`Zed₀`)
 
-At a kink or tie, such as `abs` at `0`, differentiation returns `#notDifferentiable(at: s)` naming the site instead of silently picking a one-sided slope. The same library also normalizes Boolean formulas, minimizes them, and checks satisfiability and equivalence.
+Zed's compiler is built inside-out in strictly nested, independently verified language rings (`R0` through `R9`), starting from a lean 5-layer acyclic Rust host written in pure, value-to-value, flat-arena "Zed-esque" style so every crate ports 1-to-1 into Zed itself. Self-hosting completes when `stage1` (built by the Rust host) builds `stage2`, `stage2` builds `stage3`, `stage2` and `stage3` match byte for byte, and diverse double-compiling passes—at which point the Rust host retires and extra targets (Wasm, MLIR/LLVM, GPU, pure-Zed native lowering, and LSP tooling) are written once directly in Zed.
 
-## Targets
+---
 
-Because Zed's intermediate representation preserves the full dependency graph, domain bounds, and algebraic metadata, one program compiles across very different hardware: multicore CPUs (Linux on x86-64, ARM64, and RISC-V, plus macOS and Windows), WebAssembly, GPUs, multi-node clusters, and microcontrollers. Programs whose regions all have static schedules also compile to hardware synthesis. The compiler itself compiles to WebAssembly and runs directly in a browser.
+## 10. Intentional Non-Goals of Zed
 
-Distributed execution uses the same dependency graph. Cutting a program along graph edges splits it across machines, and the compiler generates the serialization and message contracts between sides directly from the crossing types. A client and server can therefore be written and type-checked as one program:
+A language is defined as much by what it refuses to add as by what it includes:
 
-```zed
-req: Stream(Query);
-resp: Stream(Answer);
-main() {
-  resp <- req.map(q -> lookup(db, q) else #unknown);
-}
-```
-
-## Methods are functions
-
-Zed has structs, structural interfaces, and uniform call syntax, and method syntax is shorthand for a function call. A method that updates its receiver is an ordinary pure function that returns the receiver's next value ahead of its declared result. The caller either binds both values or writes the call short with `*.`:
-
-```zed
-c', v = c.bump(3);   // c' is the next value of c, and v is the result
-// v = c*.bump(3);   // shorthand for the same call in place of the line above
-```
-
-Parameters are passed by name unless declared `positional`, except that a function of one parameter accepts its argument either way, since there is nothing to swap. A plain-named function of two required parameters can also be written infix, which keeps the function's name visible in the source:
-
-```zed
-plus(a: Point, b: Vec) = Point(x: a.x + b.x, y: a.y + b.y);
-q = p ~plus~ v;   // the call plus(p, v)
-```
-
-## Intentional non-goals of Zed
-
-A language is defined as much by what it leaves out as by what it includes. Zed leaves out these on purpose:
-
-- **Classes, inheritance, and object identity.** This is for simplicity: structs, structural interfaces, and method syntax over plain functions already cover what classes are used for, so classes would be a second way to write the same program. Object identity would also bring back shared mutable objects, which Zed removes to make data races impossible.
-- **Operators defined or overloaded by programs**, so that `+` and `*` mean the same thing in every program. Where a program can redefine an operator, a reader cannot tell what `a + b` does or what it costs without finding the definition, and the compiler cannot rely on laws such as associativity, which parallel reductions need.
-- **Dependent types**, so that type checking stays decidable. Once a type can contain an arbitrary program term, checking a type needs deciding whether two programs are equal, which no checker can always do, and programmers end up writing proofs just to get code accepted. Zed's value ranges and set types give most of the same checks without that cost.
-- **Effect annotations.** In languages that have them, such as checked exceptions in Java or `async` in many languages, one annotation spreads through every caller's signature, and a small change deep in a program forces edits all the way up. Zed needs none, because the only effects are reads and writes on ports, and those are ordinary data.
-- **A fixed lazy or strict evaluation order.** Lazy evaluation by default makes memory use hard to predict and causes space leaks, where unevaluated work piles up. Strict evaluation by default computes values that nothing reads. Because a Zed program's meaning does not depend on evaluation order, the compiler chooses the order for each value by cost.
-- **Categorical abstractions in the surface language**, such as user-defined monads and functor classes. These ask every programmer to learn a large mathematical vocabulary, and programs that need several monads at once must stack them in a fixed order, which is hard to get right and hard to change. As [Algebra under the syntax](#algebra-under-the-syntax) explains, that math stays inside the compiler.
+- **Classes, inheritance, and object identity.** Structs, structural interfaces, and uniform call syntax cover data modeling without duplicating concepts, and omitting object identity removes shared mutable state and data races.
+- **User-defined operator overloading.** `+` and `*` mean the same thing in every file so readers never hunt for hidden definitions and the compiler can rely on algebraic laws for automatic parallelization.
+- **General dependent types.** Arbitrary term equality inside types makes type checking undecidable and turns routine code into proof obligations; Zed's set-theoretic types, tractable $O(n \log n)$ refinement domains, and interleaved compile-time evaluation capture the practical safety wins while staying decidable and fast.
+- **Viral effect annotations (`throws`, `async`, effect polymorphism).** Effect annotations cascade through every caller's signature on small internal changes. In Zed, external interaction enters exclusively through explicit ports, which are ordinary typed values.
+- **Ambient mode-flipping flags (`-ffast-math`, global strict/unsafe toggles).** A function's meaning must be visible in its source text, never altered silently by a build flag or enclosing mode; precision tradeoffs are always explicit, localized, and error-bound checked.
+- **A fixed lazy or strict evaluation strategy.** Unbounded default laziness causes unpredictable space leaks; strictness computes values nobody reads. Because Zed's semantics are order-independent, the compiler chooses demand-driven vs. eager evaluation by cost.
+- **Surface-level category-theory jargon.** Monads, functors, and adjunctions stay inside the compiler's algebra and optimizer rather than becoming a prerequisite vocabulary for reading application code.

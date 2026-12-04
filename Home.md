@@ -2,10 +2,11 @@
 
 Zed is a general-purpose programming language in which a program's source code directly expresses its acyclic data dependency graph—enabling automatic deterministic multicore parallelization, pause-free Perceus memory management, static elimination of classic runtime bugs and security vulnerabilities, incremental DBSP execution, and unified compile-time partial evaluation.
 
-## Core Design Essays
+## Core Design & Engineering Essays
 
 - **[Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed)** — Start here for a unified walkthrough of Zed's architecture: the 7-generator pure calculus, set-theoretic refinement types, failure-as-data, Perceus memory reuse, DBSP incrementality, compile-time staging, opt-in quantization and fast approximations, static security guarantees, and self-hosting.
 - **[Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma)** — Deep dive into automatic parallelization and exact reference-counted memory management from removing mutable places.
+- **[Engineering Zed](Engineering-Zed)** — How Zed is being built: the 5-layer strictly acyclic 22-crate workspace DAG, compilation pipeline, ten nested architectural rings (`R0`–`R9`), live DAG tracking via `make-no-mistakes`, verification discipline, and "Zed-esque Rust" engineering standards.
 
 ## Repositories & Tools
 

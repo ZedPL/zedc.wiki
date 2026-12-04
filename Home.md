@@ -9,5 +9,6 @@ Zed is a general-purpose programming language in which a program's source code d
 
 ## Repositories & Tools
 
-- **[`zedlanguage/zed-impl`](https://github.com/zedlanguage/zed-impl)** — Public modular Rust bootstrap compiler, standalone `< 1 MB` native runtime (`zed-rt`), SSA Cranelift JIT/AOT backend, differential oracle, and scaling benchmarks.
-- **[`zedlanguage/zed-dev-dag`](https://github.com/zedlanguage/zed-dev-dag)** — Standalone live interactive DAG progress viewer and agent skill powering Zed's implementation plan tracker.
+- **[`zedlanguage/zed`](https://github.com/zedlanguage/zed)** — Public modular Rust bootstrap compiler, complete language specification (`design/`), standalone `< 1 MB` native runtime (`zed-rt`), SSA Cranelift JIT/AOT backend, Lean 4 certificate proofs, differential oracle, and hardware-PMU scaling benchmarks.
+- **[`zedlanguage/libzed`](https://github.com/zedlanguage/libzed)** — Standard library of the Zed programming language *(placeholder repository — scheduled to be built out alongside the compiler bootstrap)*.
+- **[`zedlanguage/make-no-mistakes`](https://github.com/zedlanguage/make-no-mistakes)** — Standalone live interactive DAG progress viewer and agent skill powering Zed's implementation plan tracker.

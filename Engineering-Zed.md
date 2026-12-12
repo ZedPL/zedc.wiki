@@ -1,6 +1,6 @@
 # Engineering Zed
 
-This page describes how the **Zed** compiler, runtime, standard library, and verification toolchain are architected, ordered, verified, and engineered across [`zedlanguage/zed`](https://github.com/zedlanguage/zed) and its companion repositories.
+This page describes how the **Zed** compiler, runtime, standard library, and verification toolchain are architected, ordered, verified, and engineered across [`ZedPL/zedc`](https://github.com/ZedPL/zedc) and its companion repositories.
 
 Zed is built from day one following a principled, specification-first engineering discipline: a strictly acyclic Rust bootstrap compiler written in **"Zed-esque Rust"**—pure value-to-value dataflow passes over flat owning arenas with compact `Copy` IDs—ordered and tracked mechanically through the **`make-no-mistakes` (MNM)** planning-DAG methodology so that every crate is independently verified today and translates cleanly 1-to-1 into pure Zed during the Ring `R8` self-hosting bootstrap.
 
@@ -41,7 +41,7 @@ Source (.zed)
 Three architectural boundaries are enforced mechanically across the workspace:
 
 1. **Standalone Runtime Isolation (`zed-rt`)**: `zed-rt` has **zero dependencies on any compiler crate**. Compiled AOT executables link only `zed-rt`, produce stripped binaries under `1 MB`, contain zero compiler symbols, and assert exact `live_objects() == 0` teardown.
-2. **Independent Tiny-TCB Certificate Verification (`zed-verify` + Lean 4)**: `zed-verify` depends only on Layer-0 foundation primitives and `zed-zir`—it is mechanically forbidden by `xtask check-dag` from depending on `zed-opt`, `zed-check`, `zed-domains`, or `zed-stage`. Algebraic rewrites, fusion plans, `TraceOrderCert` acyclicity proofs, and arithmetic certificates are validated independently by `zed-verify`, with core soundness theorems machine-checked in Lean 4 (`lean --trust=0 -DwarningAsError=true`) under [`verify/lean/ZedVerify.lean`](https://github.com/zedlanguage/zed/blob/main/verify/lean/ZedVerify.lean).
+2. **Independent Tiny-TCB Certificate Verification (`zed-verify` + Lean 4)**: `zed-verify` depends only on Layer-0 foundation primitives and `zed-zir`—it is mechanically forbidden by `xtask check-dag` from depending on `zed-opt`, `zed-check`, `zed-domains`, or `zed-stage`. Algebraic rewrites, fusion plans, `TraceOrderCert` acyclicity proofs, and arithmetic certificates are validated independently by `zed-verify`, with core soundness theorems machine-checked in Lean 4 (`lean --trust=0 -DwarningAsError=true`) under [`verify/lean/ZedVerify.lean`](https://github.com/ZedPL/zedc/blob/main/verify/lean/ZedVerify.lean).
 3. **4-Way (and Multi-Target) Differential Oracle**: End-to-end programs are validated for bit-identical equivalence across four core execution modes:
    - `zed-kernel` (the small trusted 7-generator definitional evaluator: `fam`, `reindex`, `discard`, `fold`, `fix`, `gen`, `port`),
    - Pre-PE Cranelift JIT,
@@ -66,21 +66,21 @@ Every crate dependency flows strictly downward across 22 workspace crates, verif
 
 ### Repository & Ecosystem Layout
 
-[`zedlanguage/zed`](https://github.com/zedlanguage/zed) is self-contained:
+[`ZedPL/zedc`](https://github.com/ZedPL/zedc) is self-contained:
 
-- [`design/`](https://github.com/zedlanguage/zed/blob/main/design/README.md) — Authoritative 7-part, 32-chapter specification plus [`ZED_AUTHORING_PROMPT.md`](https://github.com/zedlanguage/zed/blob/main/design/ZED_AUTHORING_PROMPT.md).
-- [`docs/plan_dag.md`](https://github.com/zedlanguage/zed/blob/main/docs/plan_dag.md) — Live milestone DAG covering all 10 rings, 76 macro goals, and 381 fine-grained module sub-tasks.
-- [`RUST_STANDARDS.md`](https://github.com/zedlanguage/zed/blob/main/RUST_STANDARDS.md) — Mandatory coding, ownership, complexity, coverage, and lint standards.
-- [`verify/lean/`](https://github.com/zedlanguage/zed/tree/main/verify/lean) — Machine-checked Lean 4 (`--trust=0`) soundness proofs for `zed-verify`.
-- [`zed/`](https://github.com/zedlanguage/zed/tree/main/zed) — PEG grammars (`grammar/`), embedded prelude (`prelude/`), 31-program falsification corpus (`corpus/`), pure-Zed self-hosting compiler (`selfhost/`), pure-Zed native backends (`backend/{x64_full,arm64_full,wasm_full,gpu_full}/`), ecosystem libraries (`lib/`), and tooling (`tooling/`).
-- [`docs/site/`](https://github.com/zedlanguage/zed/tree/main/docs/site) — Interactive breadth-first documentation site with live Wasm-backed reactive playgrounds and visualizers.
-- [`editors/textmate/`](https://github.com/zedlanguage/zed/tree/main/editors/textmate) — GitHub-Linguist-ready TextMate grammar (`zed.tmLanguage.json`).
+- [`design/`](https://github.com/ZedPL/zedc/blob/main/design/README.md) — Authoritative 7-part, 32-chapter specification plus [`ZED_AUTHORING_PROMPT.md`](https://github.com/ZedPL/zedc/blob/main/design/ZED_AUTHORING_PROMPT.md).
+- [`docs/plan_dag.md`](https://github.com/ZedPL/zedc/blob/main/docs/plan_dag.md) — Live milestone DAG covering all 10 rings, 76 macro goals, and 381 fine-grained module sub-tasks.
+- [`RUST_STANDARDS.md`](https://github.com/ZedPL/zedc/blob/main/RUST_STANDARDS.md) — Mandatory coding, ownership, complexity, coverage, and lint standards.
+- [`verify/lean/`](https://github.com/ZedPL/zedc/tree/main/verify/lean) — Machine-checked Lean 4 (`--trust=0`) soundness proofs for `zed-verify`.
+- [`zed/`](https://github.com/ZedPL/zedc/tree/main/zed) — PEG grammars (`grammar/`), embedded prelude (`prelude/`), 31-program falsification corpus (`corpus/`), pure-Zed self-hosting compiler (`selfhost/`), pure-Zed native backends (`backend/{x64_full,arm64_full,wasm_full,gpu_full}/`), ecosystem libraries (`lib/`), and tooling (`tooling/`).
+- [`docs/site/`](https://github.com/ZedPL/zedc/tree/main/docs/site) — Interactive breadth-first documentation site with live Wasm-backed reactive playgrounds and visualizers.
+- [`editors/textmate/`](https://github.com/ZedPL/zedc/tree/main/editors/textmate) — GitHub-Linguist-ready TextMate grammar (`zed.tmLanguage.json`).
 
-Companion repositories in the `zedlanguage` organization:
+Companion repositories in the `ZedPL` organization:
 
-- **[`zedlanguage/make-no-mistakes`](https://github.com/zedlanguage/make-no-mistakes)** — Standalone planning-DAG methodology and live interactive visualizer (`http://127.0.0.1:4317`) governing `docs/plan_dag.md`.
-- **[`zedlanguage/libzed`](https://github.com/zedlanguage/libzed)** — 8-domain pure-Zed standard library (`core`, `math`, `algo`, `text`, `sys`, `proto`, `codec`, `vfs`) with full unit and hardware-PMU benchmark suites.
-- **[`zedlanguage/zed-benchmarks`](https://github.com/zedlanguage/zed-benchmarks)** — Cross-language benchmark suite comparing native Zed against C, C++, Rust, Go, Java, Julia, and Python across 8 multi-domain workloads.
+- **[`ZedPL/make-no-mistakes`](https://github.com/ZedPL/make-no-mistakes)** — Standalone planning-DAG methodology and live interactive visualizer (`http://127.0.0.1:4317`) governing `docs/plan_dag.md`.
+- **[`ZedPL/libzed`](https://github.com/ZedPL/libzed)** — 8-domain pure-Zed standard library (`core`, `math`, `algo`, `text`, `sys`, `proto`, `codec`, `vfs`) with full unit and hardware-PMU benchmark suites.
+- **[`ZedPL/zedc-benchmarks`](https://github.com/ZedPL/zed-benchmarks)** — Cross-language benchmark suite comparing native Zed against C, C++, Rust, Go, Java, Julia, and Python across 8 multi-domain workloads.
 
 ---
 
@@ -88,7 +88,7 @@ Companion repositories in the `zedlanguage` organization:
 
 Zed is designed and implemented bottom-up in **10 strictly nested architectural rings** (`R0` through `R9`), managed with the **`make-no-mistakes` (MNM)** planning-DAG discipline. Every outer ring strictly extends all inner rings without invalidating earlier invariants or bypassing lower layers (`P13` Layer Monotonicity).
 
-The entire plan lives in one version-controlled Markdown DAG ([`docs/plan_dag.md`](https://github.com/zedlanguage/zed/blob/main/docs/plan_dag.md): **76 macro goals** and **381 module sub-tasks**). On every build, `cargo run -p xtask -- check-dag` mechanically verifies that:
+The entire plan lives in one version-controlled Markdown DAG ([`docs/plan_dag.md`](https://github.com/ZedPL/zedc/blob/main/docs/plan_dag.md): **76 macro goals** and **381 module sub-tasks**). On every build, `cargo run -p xtask -- check-dag` mechanically verifies that:
 
 - Both the macro DAG and all 76 internal module sub-DAGs are **strictly acyclic**,
 - Every `Level` equals exact longest-path depth from the roots,
@@ -113,7 +113,7 @@ The entire plan lives in one version-controlled Markdown DAG ([`docs/plan_dag.md
 
 ### Live DAG Tracking with `make-no-mistakes`
 
-Progress across all 10 rings and their 76 internal sub-DAGs is visualized and validated live using [`make-no-mistakes`](https://github.com/zedlanguage/make-no-mistakes):
+Progress across all 10 rings and their 76 internal sub-DAGs is visualized and validated live using [`make-no-mistakes`](https://github.com/ZedPL/make-no-mistakes):
 
 ```bash
 node ../make-no-mistakes/src/server.ts --repo . --plan docs/plan_dag.md --port 4317
@@ -158,7 +158,7 @@ Deep adversarial cross-reviews run **off-DAG, pipelined one ring behind active i
 
 ## 5. "Zed-esque Rust" Engineering Standards
 
-All bootstrap code adheres to [`RUST_STANDARDS.md`](https://github.com/zedlanguage/zed/blob/main/RUST_STANDARDS.md), engineered simultaneously for fast, auditable Rust today and clean 1-to-1 translation into pure Zed:
+All bootstrap code adheres to [`RUST_STANDARDS.md`](https://github.com/ZedPL/zedc/blob/main/RUST_STANDARDS.md), engineered simultaneously for fast, auditable Rust today and clean 1-to-1 translation into pure Zed:
 
 - **Flat Owning Arenas & `Copy` IDs**: Compiler graphs, ASTs, types, domains, and ZIR nodes live in flat owning arenas indexed by compact `Copy` `u32` handles. Zero borrow-checker `.clone()`, `Rc`, `Arc`, `RefCell`, `Cell`, `Mutex`, `RwLock`, `thread_local!`, or `OnceLock` workarounds in compiler crates; tree and graph traversals use explicit heap-backed iterative worklists so arbitrarily deep inputs never overflow the native call stack.
 - **Pure Value-to-Value Dataflow Passes**: Every compiler pass takes immutable references to upstream arenas and returns a deterministic output value plus structured diagnostics (`DiagBag`), with zero hidden global state.

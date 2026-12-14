@@ -123,11 +123,11 @@ hypot_scaled(x: f64, y: f64) -> f64 {
 }
 
 // Form 2 exposed-record conditional: `.field` visibly marks exported outputs
-stats = if xs.len() > 0 {
-  n = xs.len();
-  s = xs >< (+);
+stats = if xs.len > 0 {
+  n = xs.len;
+  s = xs >< (+) else #empty -> 0.0;
   .count = n;
-  .mean = s / n;
+  .mean = s / f64(n);
 } else {
   .count = 0;
   .mean = 0.0;
@@ -231,10 +231,10 @@ Null pointers and unchecked exceptions fail at run time when a caller forgets a 
 
 If the checker proves the divisor excludes `0`, `a div b` has type `int`. If `0` remains possible, `#divByZero` stays in the result type. Array indexing `a[i]` works identically: `#outOfBounds` disappears when `i` is proved in bounds, and stays otherwise.
 
-Unhandled failure atoms bubble automatically into the enclosing function's result type, and callers handle them explicitly by naming the atom with `else #atom -> fallback` or `match` (bare `else` without naming the failure atom is disallowed so new failure modes can never be silently swallowed):
+Unhandled failure atoms bubble automatically into the enclosing function's result type, and callers handle them explicitly in a single `else` clause (`expr else #a -> x, #b -> y, #_ -> z` or `else (#a | #b) -> x`) or exhaustive `match` (bare `else` without naming a pattern and chained `else ... else ...` are rejected at parse so failure modes can never be silently swallowed or ambiguously nested):
 
 ```zed
-port = parse(text)?.server?.port else (#parseError | #notFound) -> 8080;
+port = parse(text)?.server?.port else #parseError -> 8080, #notFound -> 8000, #_ -> 0;
 ```
 
 An expression proved to fail for every input (such as dividing by a value proved equal to `0`) is a compile-time error. A programmer-written `#bug("...")` invariant marker is deleted wherever the checker proves the branch unreachable; any surviving `#bug` draws a warning in default builds and fails `zedc build --strict`.
@@ -520,18 +520,18 @@ Software is increasingly authored, reviewed, and audited jointly by humans and a
 
 ### Bijective grammars
 
-One `grammar` declaration on a struct generates both its parser and its canonical printer, checking emission-disjointness statically so `T.parse(v.serialize) == v` holds by construction—for both text and endian-pinned binary wire formats:
+One `grammar` declaration on a struct generates both its parser and its canonical printer, checking emission-disjointness statically so `T.parseText(v.serializeText) == v` (and `T.parseBytes(v.serializeBytes) == v` for binary grammars) holds by construction—for both text and endian-pinned binary wire formats:
 
 ```zed
 struct Vec3 grammar { "(" x: f64 "," y: f64 "," z: f64 ")" }
-v = Vec3.parse("(1.0, 2.0, 3.0)")
+v = Vec3.parseText("(1.0, 2.0, 3.0)")
   else #parseError -> Vec3(x: 0.0, y: 0.0, z: 0.0);
-s = v.serialize;
+s = v.serializeText;
 ```
 
 ### Symbolic math and automatic differentiation over `::zir`
 
-While `::source` exposes the raw concrete syntax tree (with comments and layout) for formatting and diagnostics, **`::zir`** exposes a declaration's canonical, name-resolved, hash-consed DAG as ordinary data. A symbolic algebra and automatic-differentiation library written in Zed performs simplification, differentiation, integration (`integral` returning kernel-verified antiderivatives or `#noClosedForm`), forward-mode `jvp`, reverse-mode `vjp`/`gradient`, and Hessian-vector products `hvp`—using parameter types directly as mathematical assumptions and surfacing non-differentiable kinks (`#notDifferentiable`) explicitly:
+While `::source` exposes the raw concrete syntax tree (with comments and layout) for formatting and diagnostics, **`::zir`** exposes a declaration's canonical, name-resolved, hash-consed DAG as ordinary data. Built-in symbolic algebra and automatic-differentiation operators perform simplification, differentiation (`derivative`), integration (`integral` returning kernel-verified antiderivatives or `#notElementary` / `#notInCarrier`), forward-mode `jvp`, reverse-mode `vjp` and `grad`/`gradient`, and Hessian-vector products `hvp`—propagating SI and affine physical units functorially, using parameter types directly as mathematical assumptions, and surfacing non-differentiable kinks (`#notDifferentiable`) explicitly:
 
 ```zed
 loss = ((w: [f64]) -> w.map(x -> x * x) >< (+))::zir;
@@ -544,7 +544,7 @@ Calling C never silently breaks Zed's safety guarantees. Pointer reads check ali
 
 ### Target-overridable `@intrinsic` dispatch and multi-tier backends
 
-Because ZIR preserves the dependency graph, static domains, algebraic laws, and cost expressions, one source program compiles cleanly across hardware targets—producing **standalone stripped AOT ELFs under `1 MB`** with zero compiler symbols and exact `live_objects() == 0` teardown:
+Because ZIR preserves the dependency graph, static domains, algebraic laws, and cost expressions, one source program compiles cleanly across hardware targets—cross-compiling all **7 zero-external-SDK release targets** (6 native OS/ISA platforms `{linux, macos, windows} x {x86_64, aarch64}` plus `wasm32-wasi`) and producing **standalone stripped AOT executables under `1 MB`** (down to **`536 B`** for Tier-0 static-syscall Linux ELF64 programs) with zero compiler symbols and exact `live_objects() == 0` teardown:
 
 - **Target-overridable `@intrinsic` & post-specialization tree-shaking:** Prelude and standard-library (`libzed`) primitives carry pure-Zed bodies that serve as both normative executable specifications and universal fallbacks, while `@intrinsic(...)` lets each backend substitute bit-identical native hardware instructions per CPU feature tier (e.g., x86-64 baseline / `v2+` / `v3+` / `v4+` avoiding wide-vector downclock hazards, ARM64 NEON/SVE2/crypto, Wasm SIMD128, and GPU SPIR-V/PTX). Post-specialization tree-shaking strips every unused fallback body cleanly from the final binary.
 - **Adaptive lowering for ranges and switches:** Multi-interval `is` / `IntervalSet` tests and dense `match` switches lower through a six-tier adaptive strategy—bitmasks, `.rodata` bitsets, zero-relocation jump/value LUTs, and `O(log K)` binary search—automatically switching to branchless lowering inside `@cryptosafe`.

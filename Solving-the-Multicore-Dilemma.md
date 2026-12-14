@@ -1,4 +1,4 @@
-*This page condenses and updates two older articles, ["The Flow Manifesto" (2010)](https://web.archive.org/web/20110428005129/http://www.flowlang.net/p/flow-manifesto.html) and ["Solving the Multicore Dilemma" (2012)](https://web.archive.org/web/20120516234121/http://www.flowlang.net/p/solving-multicore-dilemma.html). The language was called Flow when those articles were written. It was renamed Zed in 2012, when the [zedlang.org](https://zedlang.org) domain was registered. The text below brings the two articles up to date with the design of Zed at the end of 2026. The rest of the language is summarized on [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed).*
+*This page condenses and updates two older articles, ["The Flow Manifesto" (2010)](https://web.archive.org/web/20110428005129/http://www.flowlang.net/p/flow-manifesto.html) and ["Solving the Multicore Dilemma" (2012)](https://web.archive.org/web/20120516234121/http://www.flowlang.net/p/solving-multicore-dilemma.html). The language was called Flow when those articles were written. It was renamed Zed in 2012, when the [zedlang.org](https://zedlang.org) domain was registered. The text below brings the two articles up to date with the design of Zed at the end of 2026. The rest of the language is summarized on [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed) and cataloged in [Zed Features](Zed-Features).*
 
 > "Finding: There is no known alternative for sustaining growth in computing performance; however, no compelling programming paradigms for general parallel systems have yet emerged." (p. 81)
 >
@@ -41,7 +41,7 @@ This page argues two things. The sufficiently smart compiler can be built if a l
 Goals 1, 2, 4 and 5 were the goals of Flow in 2010, and the 2010 article also described the idea behind goal 3. Goals 6 and 7 came later. As the sections below show, they follow from the same design decision. You can use Zed without knowing any of this theory. Goal 2, for example, means that where an index may fall outside an array, the code must say what to do:
 
 ```zed
-x = a[i] else 0;   // a[i] may be #outOfBounds, and the program must handle it; here it becomes 0
+x = a[i] else #outOfBounds -> 0;   // a[i] may be #outOfBounds, and the program must handle it; here it becomes 0
 ```
 
 ## Why functional programs are easier to parallelize than imperative ones
@@ -133,7 +133,7 @@ Nothing orders `b`, `c` and `d` relative to one another, nor `d` relative to `e`
 When you write a program as a sequence of lines, you perform a topological sort in your head. The compiler must then work to rediscover which orderings mattered. The 2010 article concluded that statements should be writable in any order. Zed does not do that. Within a block, a name must be defined above every line that uses it, so a reader never meets a name before it is introduced. But that order is for the reader only. It does not constrain evaluation, and lines with no dependency path between them may run at the same time whatever their position. Top-level declarations may appear in any order:
 
 ```zed
-area(positional r: Rect) = r.w * r.h;   // Rect is declared below it, which is allowed at the top level
+area(r: Rect) -> int = r.w * r.h;   // Rect is declared below it, which is allowed at the top level
 struct Rect { w: int, h: int }
 ```
 
@@ -143,7 +143,7 @@ An editor can still show the same program as a graph; the text is one topologica
 
 The graph of *values* is always a DAG, because a value is computed after the values it reads. The graph of *variable references* in imperative source is not. A loop that updates `x` reads `x` both before and after the update. In an imperative language the compiler cannot in general know, before the program runs, which write a read will see, so it cannot know the true dependency graph. In a pure functional language, the structure of the program shows its data dependencies directly. That, more than the absence of side effects as such, is why functional programs are much easier to parallelize automatically than imperative ones.
 
-Zed keeps the look of a loop that updates a variable, but each read names a step, so the graph is known before the program runs. In the loop below, `p` is the value the step starts from, which `initial` gives at step 0, and `p'` is the value the step computes:
+Zed keeps the look of a loop that updates a variable, but each read names a step, so the graph is known before the program runs. In the loop below, `p` is the value the step starts from, which `initial` gives at step 0, and `p'` is the value the step computes and returns on exit:
 
 ```zed
 fact = loop {
@@ -152,6 +152,7 @@ fact = loop {
   while i <= n;
   p' = p * i;
   i' = i + 1;
+  p'
 };
 ```
 
@@ -169,13 +170,13 @@ Zed offers three things in its place:
 
 1. **Read the only value a name will ever have.** `total = readings >< (+);` defines `total` once, as the reduction of `readings` with `+`. There is no other value of `total` to see.
 
-2. **Read a value at a named step.** At step `t` of a loop, `x'` is the value computed at step `t`, `x` is the value from step `t-1` (at step 0, the value `initial` gives), and `x[t-k]` is the value from `k` steps back. Each names exactly one value:
+2. **Read a value at a named step.** At step `t` of a loop, `x'` is the value computed at step `t`, `x` is the value from step `t-1` (at step 0, the value `initial` gives), and `sim::frames[t - k].x` is the value from `k` steps back. Each names exactly one value:
 
    ```zed
    sim = loop t {
      while t < maxSteps;
-     initial pos = p0;
-     initial vel = v0;
+     initial .pos = p0;
+     initial .vel = v0;
      pos' = pos + vel * dt;
      vel' = vel + a(pos) * dt;
      until pos'.x > bound;
@@ -202,8 +203,8 @@ You can also write the histogram with no collection to push to: `words.group(w -
 In Zed, a reference to a value is the only thing that orders computation:
 
 ```zed
-lo = xs >< min else 0;
-hi = xs >< max else 0;
+lo = xs >< min else #empty -> 0;
+hi = xs >< max else #empty -> 0;
 span = hi - lo;   // lo and hi have no path between them, so they run in parallel; span waits for both
 ```
 
@@ -261,9 +262,9 @@ A loop may never end, and no compiler can decide that in general. When the check
 
 ```zed
 // proved to end: n falls by 1 at each call and stays at least 0, so nothing is printed
-countDown(positional n: int[0..]) = if n == 0 { 0 } else { countDown(n - 1) + 1 };
+countDown(n: int[0..]) -> int = if n == 0 then 0 else countDown(n - 1) + 1;
 // warning: with `n = 1`, `halve(n - 2)` calls `halve(-1)`, `halve(-3)`, … forever
-halve(positional n: int) = if n == 0 { 0 } else { halve(n - 2) + 1 };
+halve(n: int) -> int = if n == 0 then 0 else halve(n - 2) + 1;
 ```
 
 A finite `@timeout` on `main` proves that the run stops by its deadline, and the warning notes this. But a run stopped by the deadline ends as a fault with no value, so `--total` still rejects the definition.
@@ -298,10 +299,10 @@ Cyclic data, such as a graph with cycles or a doubly linked list, is held in one
 In the function below, `rows` is released at its last read, before `render` runs, though the body has not ended:
 
 ```zed
-pageFor(positional text: Utf8String) {
-  rows = parse(text) else [];
-  n = rows::len;        // the last read of rows: it is released here
-  return render(n);     // rows takes no memory while this runs
+pageFor(text: Utf8String) {
+  rows = parse(text) else #parseError -> [];
+  n = rows.len;         // the last read of rows: it is released here
+  render(n)             // rows takes no memory while this runs
 }
 ```
 
@@ -311,7 +312,7 @@ Every value computed inside the program is immutable and can be recomputed from 
 
 ```zed
 sq = for i in 0..<n { i * i };
-hi = sq >< max else 0;
+hi = sq >< max else #empty -> 0;
 hits = sq.where(x -> x == hi).count;   // the scheduler keeps sq for this pass, or recomputes it, by cost
 ```
 
@@ -326,7 +327,7 @@ hits = sq.where(x -> x == hi).count;   // the scheduler keeps sq for this pass, 
 - **Memoization on request.** `@memoized` before a function caches its results by argument. The build fails if two calls with the same arguments could give different results (for example, because the function reads a port). Each memoization table lives in an arena that is freed when the evaluation marked `@memoizationArena` above it ends, or when `main` ends if no such mark is written:
 
   ```zed
-  @memoized fib(positional n: int[0..]) -> int = if n < 2 { n } else { fib(n - 1) + fib(n - 2) };
+  @memoized fib(n: int[0..]) -> int = if n < 2 then n else fib(n - 1) + fib(n - 2);
   ```
 
 - **Evaluation on demand.** An infinite source works when only a finite part is read: `firstPrime = (for i in n.. { i }).where(isPrime).first;` stops at the first prime. Higher candidates may be tested in parallel ahead of time, and that work is canceled once a lower prime is found.
@@ -367,7 +368,7 @@ If the dependency graph of every program is a DAG known at compile time, and eve
 
 ```zed
 main(m: MainArgs) {
-  m.stdout <- m.stdin.map(l -> l.upper else "");
+  m.stdout <- m.stdin.map(l -> l.upper);
 }
 ```
 
@@ -381,7 +382,7 @@ The problems this solves:
 - **Manual memory management, dangling pointers, double frees and leaks of unreachable memory:** each value is released exactly once, after its last reader finishes, and never while a reader remains. Cyclic data in an arena is freed with the arena.
 - **Holding memory too long:** a value is released as soon as its last reader finishes, even while its enclosing scope is still active.
 - **Tracing garbage collection pauses and heap headroom:** there is no tracing garbage collector.
-- **Null dereference, out-of-bounds indexing, division by zero and unhandled exceptions:** every possible failure is a typed value that must be handled or passed along (see [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed#failure-is-a-value)).
+- **Null dereference, out-of-bounds indexing, division by zero and unhandled exceptions:** every possible failure is a typed value that must be handled or passed along (see [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed#failure-is-a-value-handle-it-or-carry-it)).
 - **Incremental computation and caching:** recomputing only what changed, with the same result as recomputing everything, is part of the core language.
 
 ## Conclusion

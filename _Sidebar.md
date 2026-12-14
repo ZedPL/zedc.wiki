@@ -1,11 +1,11 @@
-### Zed Wiki
+### Zed Wiki (Simplest to Deepest)
 
-- **[Home](Home)**
-- **[Zed Features](Zed-Features)**
-- **[Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma)**
-- **[Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
-- **[Partial Evaluation](Partial-Evaluation)**
-- **[Bootstrapping (`v0.0.1`)](Bootstrapping)**
+- **[Home](Home.md)**
+- **[1. Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma.md)**
+- **[2. Zed Features](Zed-Features.md)**
+- **[3. Partial Evaluation](Partial-Evaluation.md)**
+- **[4. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed.md)**
+- **[5. Bootstrapping (`v0.0.1`)](Bootstrapping.md)**
 
 ---
 

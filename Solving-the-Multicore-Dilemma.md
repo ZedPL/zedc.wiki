@@ -1,4 +1,4 @@
-*This page condenses and updates two older articles, ["The Flow Manifesto" (2010)](https://web.archive.org/web/20110428005129/http://www.flowlang.net/p/flow-manifesto.html) and ["Solving the Multicore Dilemma" (2012)](https://web.archive.org/web/20120516234121/http://www.flowlang.net/p/solving-multicore-dilemma.html). The language was called Flow when those articles were written. It was renamed Zed in 2012, when the [zedlang.org](https://zedlang.org) domain was registered. The text below brings the two articles up to date with the design of Zed at the end of 2026. The rest of the language is summarized on [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed) and cataloged in [Zed Features](Zed-Features).*
+*This page condenses and updates two older articles, ["The Flow Manifesto" (2010)](https://web.archive.org/web/20110428005129/http://www.flowlang.net/p/flow-manifesto.html) and ["Solving the Multicore Dilemma" (2012)](https://web.archive.org/web/20120516234121/http://www.flowlang.net/p/solving-multicore-dilemma.html). The language was called Flow when those articles were written. It was renamed Zed in 2012, when the [zedlang.org](https://zedlang.org) domain was registered. The text below brings the two articles up to date with the design of Zed at the end of 2026. The rest of the language is summarized on [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed.md) and cataloged in [Zed Features](Zed-Features.md).*
 
 > "Finding: There is no known alternative for sustaining growth in computing performance; however, no compelling programming paradigms for general parallel systems have yet emerged." (p. 81)
 >
@@ -41,7 +41,7 @@ This page argues two things. The sufficiently smart compiler can be built if a l
 Goals 1, 2, 4 and 5 were the goals of Flow in 2010, and the 2010 article also described the idea behind goal 3. Goals 6 and 7 came later. As the sections below show, they follow from the same design decision. You can use Zed without knowing any of this theory. Goal 2, for example, means that where an index may fall outside an array, the code must say what to do:
 
 ```zed
-x = a[i] else #outOfBounds -> 0;   // a[i] may be #outOfBounds, and the program must handle it; here it becomes 0
+x = a[i] else #outOfBounds -> 0;   // a[i] may be #outOfBounds and must be handled; here it becomes 0
 ```
 
 ## Why functional programs are easier to parallelize than imperative ones
@@ -382,7 +382,7 @@ The problems this solves:
 - **Manual memory management, dangling pointers, double frees and leaks of unreachable memory:** each value is released exactly once, after its last reader finishes, and never while a reader remains. Cyclic data in an arena is freed with the arena.
 - **Holding memory too long:** a value is released as soon as its last reader finishes, even while its enclosing scope is still active.
 - **Tracing garbage collection pauses and heap headroom:** there is no tracing garbage collector.
-- **Null dereference, out-of-bounds indexing, division by zero and unhandled exceptions:** every possible failure is a typed value that must be handled or passed along (see [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed#failure-is-a-value-handle-it-or-carry-it)).
+- **Null dereference, out-of-bounds indexing, division by zero and unhandled exceptions:** every possible failure is a typed value that must be handled or passed along (see [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed.md#failure-is-a-value-handle-it-or-carry-it)).
 - **Incremental computation and caching:** recomputing only what changed, with the same result as recomputing everything, is part of the core language.
 
 ## Conclusion

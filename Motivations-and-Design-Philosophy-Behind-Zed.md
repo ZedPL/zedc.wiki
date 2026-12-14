@@ -357,7 +357,7 @@ Most effect systems treat all external writes as equally opaque, forcing a painf
 
 Because values are immutable facts keyed by keypath and generation, Zed unifies batch computation, streaming pipelines, spreadsheets, and reactive applications under one DBSP-inspired incremental engine:
 
-- **Algebraic delta fast path:** Collections lift internally to signed integer-weighted Z-sets; linear operators (`map`, `where`, `group`) incrementalize to themselves, joins incrementalize via bilinear delta rules, and group-invertible folds update in $O(1)$ per edit ($O(\log n)$ via augmented PAM trees for associative non-invertible folds).
+- **Algebraic delta fast path:** Collections lift internally to signed integer-weighted Z-sets; linear operators (`map`, `where`, `group`) incrementalize to themselves, joins incrementalize via bilinear delta rules, and group-invertible folds update in $O(1)$ per edit ($`O(\log n)`$ via augmented PAM trees for associative non-invertible folds).
 - **Content-addressed `@memoized` dirty cones:** User functions fall back to BLAKE3 fact-addressed memoization (freed cleanly at `@memoizationArena` boundaries—no arbitrary LRU eviction) with compare-before-propagate cutoffs. Every incremental result is guaranteed bit-identical to from-scratch recomputation.
 
 ---
@@ -384,12 +384,14 @@ Programs can invoke the same specialization machinery at run time via `compile`,
 
 Traditional compilers treat constant folding, partial evaluation/LUTs, loop-invariant hoisting, and reactive DAG memoization as four unrelated subsystems. In Zed, all four are one single $O(V + E)$ static analysis and cost-bounded placement pass over ZIR, governed by a five-tier variability lattice (`ChangeStratum`):
 
-$$\mathbf{S}_0 \text{ (Static)} \;<\; \mathbf{I}_1 \text{ (InitOnce)} \;<\; \mathbf{L}_d \text{ (LoopInvariant)} \;<\; \mathbf{W}_D \text{ (WaveReactive)} \;<\; \mathbf{H}_\infty \text{ (HotTransient)}$$
+```math
+\mathbf{S}_0 \text{ (Static)} \;\lt\; \mathbf{I}_1 \text{ (InitOnce)} \;\lt\; \mathbf{L}_d \text{ (LoopInvariant)} \;\lt\; \mathbf{W}_D \text{ (WaveReactive)} \;\lt\; \mathbf{H}_\infty \text{ (HotTransient)}
+```
 
-- **Compile-time folding & static LUTs ($\mathbf{S}_0$):** Expressions independent of runtime inputs fold directly or emit `.rodata` lookup tables over finite domains (Jones's trick) within explicit budgets.
-- **Automatic "soft-reactive" hoisting ($\mathbf{I}_1$, $\mathbf{L}_d$):** Pure runtime expressions that do not vary across waves or inner loop iterations hoist automatically into direct frame/register slots—executing once when inputs arrive with **zero** hash-table or dependency-tracking overhead (while strictly preventing spurious traps on potentially 0-trip loops).
-- **Opt-in wave-reactive memoization ($\mathbf{W}_D$):** Inside `@reactive` scopes, DBSP streams, or live playgrounds, **only** the forward hot-path transitive closure of wave-varying inputs re-executes, placing Adapton-style early-cutoff checkpoints selectively at high-density narrow-waist boundaries (such as AST digests, counts, or predicates) whose unchanged outputs halt downstream recomputation in $O(1)$.
-- **Uncacheable ceiling ($\mathbf{H}_\infty$):** Impure I/O and `#secret` / `@cryptosafe` values are strictly barred from memo tables and LUT indexing, eliminating cache-timing and hit/miss side channels by construction.
+- **Compile-time folding & static LUTs ($`\mathbf{S}_0`$):** Expressions independent of runtime inputs fold directly or emit `.rodata` lookup tables over finite domains (Jones's trick) within explicit budgets.
+- **Automatic "soft-reactive" hoisting ($`\mathbf{I}_1`$, $`\mathbf{L}_d`$):** Pure runtime expressions that do not vary across waves or inner loop iterations hoist automatically into direct frame/register slots—executing once when inputs arrive with **zero** hash-table or dependency-tracking overhead (while strictly preventing spurious traps on potentially 0-trip loops).
+- **Opt-in wave-reactive memoization ($`\mathbf{W}_D`$):** Inside `@reactive` scopes, DBSP streams, or live playgrounds, **only** the forward hot-path transitive closure of wave-varying inputs re-executes, placing Adapton-style early-cutoff checkpoints selectively at high-density narrow-waist boundaries (such as AST digests, counts, or predicates) whose unchanged outputs halt downstream recomputation in $O(1)$.
+- **Uncacheable ceiling ($`\mathbf{H}_\infty`$):** Impure I/O and `#secret` / `@cryptosafe` values are strictly barred from memo tables and LUT indexing, eliminating cache-timing and hit/miss side channels by construction.
 
 Every build target or `@reactive(...)` scope chooses an explicit **four-axis `ReactivityProfile`** (`#tiny`, `#balanced`, `#throughput`, or `#playground`) balancing compile work, binary/LUT bytes, runtime memo RAM, and non-overridable safety ceilings—guaranteed bit-identical across every profile (`Reactive == Batch == Kernel`). The exact same model extends across external ports via **`RetainedPort` staging**, unifying immediate-mode rendering, stored state, and retained external resources (DOM trees, GPU pipelines, prepared SQL statements) through deterministic diff/patch commutation adapters.
 
@@ -399,7 +401,7 @@ Classical partial evaluation derives a compiler from an interpreter (the first F
 
 1. **`interpret_source`** — direct REPL probes, watch expressions, and interactive playgrounds with zero codegen latency.
 2. **`compile_source`** — producing hashable, shippable `ZirModule` artifacts or native machine code.
-3. **`interpret_zir`** — running dynamic or partially-evaluated ZIR below the native break-even call count $N_{\text{jit}}^*$.
+3. **`interpret_zir`** — running dynamic or partially-evaluated ZIR below the native break-even call count $`N_{\text{jit}}^*`$.
 4. **`compile_zir_to_native`** — promoting hot or staged ZIR straight into W^X-sealed executable pages (`RW -> RX`).
 
 Applying Zed's reactive theory to the `Source -> ZIR -> Native` pipeline itself enables **live-evolving binaries** without full relinks:

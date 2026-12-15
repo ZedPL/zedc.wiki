@@ -19,7 +19,7 @@ This guide catalogs Zed's most distinctive language, behavioral, and performance
 
 ## 1. Universal Partial Evaluation (One Mechanism Replacing Ten)
 
-Traditional languages maintain separate, incompatible sub-languages for static type checking, runtime validation, `constexpr`/`const fn`, `#ifdef`/`#[cfg]`, templates/`const generics`, macros/parser generators (`protoc`, `yacc`), `no_std` runtime forks, and reactive caches. Zed replaces all of them with **one universal Partial Evaluation (PE) engine** (`mix(p, s)`) generalized along two axes (see [Partial Evaluation](Partial-Evaluation.md) for deep before/after comparisons):
+Traditional languages maintain separate, incompatible sub-languages for static type checking, runtime validation, `constexpr`/`const fn`, `#ifdef`/`#[cfg]`, templates/`const generics`, macros/parser generators (`protoc`, `yacc`), `no_std` runtime forks, and reactive caches. Zed replaces all of them with **one universal Partial Evaluation (PE) engine** (`mix(p, s)`) generalized along two axes (see [Partial Evaluation](Partial-Evaluation) for deep before/after comparisons):
 
 1. **Domain PE (Abstract Early Inputs):** Early inputs need not be concrete constants; they can be abstract domain sets (`int[1..=65535]`, `x mod 4 == 0`, `units("m/s")`, `taint(#untrusted)`). Partially evaluating a safety check against abstract domains *is* static typechecking: proved checks erase (`#divByZero` / `#outOfBounds` vanish), refuted checks emit concrete counterexamples, and uncertain checks remain explicit runtime failure atoms.
 2. **Five-Tier Variability Lattice (`ChangeStratum`):** Every ZIR node sits on a totally ordered stability spectrum:
@@ -562,10 +562,10 @@ Every backend declares an **exhaustive, wildcard-free 12-variant `TargetProfile`
 ## 11. Tooling, Self-Hosting, and Verification Ergonomics
 
 - **Permanent 4-Way Differential Oracle:** Every language feature and optimization is cross-checked bit-for-bit across `zed-kernel == Pre-PE JIT == Post-PE JIT == stripped AOT ELF (< 1 MB, 0 compiler symbols, live_objects() == 0)`.
-- **Hermetic Self-Hosting Fixpoint:** The pure-Zed compiler (`zed/selfhost/`, `zed/backend/`) bootstraps to a byte-identical `stage1 -> stage2 == stage3` fixpoint (see [Bootstrapping](Bootstrapping.md)).
+- **Hermetic Self-Hosting Fixpoint:** The pure-Zed compiler (`zed/selfhost/`, `zed/backend/`) bootstraps to a byte-identical `stage1 -> stage2 == stage3` fixpoint (see [Bootstrapping](Bootstrapping)).
 - **Content-Addressed Caching & Fast Dev Loop:** α-invariant BLAKE3 ZIR ThinLTO/WHOPR deduplicates monomorphizations globally; patchable `UnitImage`s skip external linking in dev builds; `zed.pins` pins every dependency and proof cryptographically.
 - **Zero-Config Formatting, Diagnostics & Inspection:** `zedc fmt` enforces one canonical format (`0` drift); `zed-diag` produces structured JSON and closed `RepairOption` menus; `zedc inspect --emit clif|vcode` exposes read-only lowered IR and native disassembly; `zedc query --holes --json` resolves typed holes for editors and agents; `zed-benchkit` enforces hardware-PMU (`RetiredInstructions`) + `CountingAllocator` $1\times \to 8\times$ asymptotic scaling assertions.
 
 ---
 
-*See also: [Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma.md) · [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed.md) · [Partial Evaluation](Partial-Evaluation.md) · [Bootstrapping](Bootstrapping.md) · [Full 34-Chapter Language Specification (`design/README.md`)](https://github.com/ZedPL/zedc/blob/main/design/README.md) · [Interactive Playground (`zedlang.org`)](https://zedlang.org/)*
+*See also: [Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma) · [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed) · [Partial Evaluation](Partial-Evaluation) · [Bootstrapping](Bootstrapping) · [Full 34-Chapter Language Specification (`design/README.md`)](https://github.com/ZedPL/zedc/blob/main/design/README.md) · [Interactive Playground (`zedlang.org`)](https://zedlang.org/)*

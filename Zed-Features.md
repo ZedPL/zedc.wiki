@@ -521,7 +521,7 @@ Zed is engineered from first principles to match or beat `-O3` C on single-core 
 
 | Backend | Architecture & Role |
 | --- | --- |
-| **Pure-Zed Self-Hosted (`zed/backend/`, 228 modules)** | 100% pure Zed SSA with block parameters, Wimmer–Franz $O(N \log N)$ linear-scan regalloc + coalescing, list scheduler, `MOp` post-emit verifier, and **built-in ELF64, Mach-O 64 (chained fixups + ad-hoc `LC_CODE_SIGNATURE`), PE32+/COFF (`IAT`/SEH), and Wasm32 linkers** — cross-compiling all 6 native targets + `wasm32-wasip1` from any host with zero external SDKs. |
+| **Pure-Zed Self-Hosted (`zed/backend/`, 231 modules)** | 100% pure Zed SSA with block parameters, Wimmer–Franz $O(N \log N)$ linear-scan regalloc + coalescing, list scheduler, `MOp` post-emit verifier, and **built-in ELF64, Mach-O 64 (chained fixups + ad-hoc `LC_CODE_SIGNATURE`), PE32+/COFF (`IAT`/SEH), and Wasm32 linkers** — cross-compiling all 6 native targets + `wasm32-wasip1` from any host with zero external SDKs. |
 | **Cranelift SSA (`zed-codegen`)** | Bootstrap native JIT (`zedc run`/`test`) & AOT ELF/object emission with `ld.lld`/`mold`/system linker + sealed symbol boundary (`< 1 MB` stripped binaries, zero compiler symbols). |
 | **WAMI Direct Wasm (`zed-codegen/wasm`, `zed/backend/wasm_full`)** | Lowers structured RVSDG `Gamma`/`Theta` straight to structured Wasm `if`/`block`/`loop` with zero Relooper/Stackifier overhead (`wasm32-wasip1`, WasmGC, SIMD128). |
 | **MLIR / LLVM Optimizing & GPU Path (`zed-codegen/{mlir,gpu}`, `zed/backend/{mlir_llvm,gpu_full}`)** | Lowers Mid/Low ZIR through `arith`/`scf`/`linalg`/`vector`/`gpu`/`llvm` dialects to CUDA PTX, validated Vulkan SPIR-V, and LLVM HPC vectorization + cross-language `.bc` inlining. |

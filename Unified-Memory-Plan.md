@@ -308,6 +308,50 @@ find_first_candidate(n: <b>int</b>, limit: <b>int</b>) -&gt; <b>int</b> = first_
   found' = <b>if</b> cand &gt; limit <b>then</b> cand <b>else</b> found;
 }.found;</code></pre>
 
+### Law M5 — Universal Multi-Carrier Deforestation (Lists/Arrays, Strings/Ropes, Bytes & Streams)
+
+The UMP treats **every** Zed carrier uniformly — not just `Map` and `Set`. Any pure producer/consumer boundary over:
+
+- **Lists / Arrays / Sequences** (`ArrayPush`, `ArrayConcat`, `SeqConcat`, `ArraySlice`, `.where`, `.whereMap`),
+- **Strings / Ropes (`Utf8String`)** (`ConstVal::Str("")`, `Str` concat `+`, `StrFromCodepoint`, `StrFromBytes`, `StrSlice`, `StrBytes`, `StrCodepoints`, `StrSplit`, `StrLower`/`StrUpper`/`StrTrim`),
+- **Byte Buffers (`Bytes`)** (`BytesMake`, `BytesConcat`, `BytesSlice`, `BytesLen`, `BytesGet`), and
+- **Streams & Faceted Generators** (`StreamPlan` / `FusedPushPull`, `Range`, `::bytes`, `::chars`, `::lines`, `.any`, `.all`, `.none`, `.find`, `.fold`)
+
+obeys the same Tier-0 allocation-elision contract (`Elided::FusedStream`): intermediate slices fold algebraically (`slice(slice(x, a, b), c, d) -> slice(x, a + c, min(a + d, b))`, `len(concat(a, b)) -> len(a) + len(b)`), and non-escaping intermediate carriers are hoisted directly into the downstream consumer's `Theta` loop with `0 B` heap allocation.
+
+### Law M6 — Multi-Stage Allocation-Less Codec Push-Automaton Composition (`UMP-8`)
+
+Real-world decoders and data pipelines compose **multiple heterogeneous stages** (e.g., `raw: Bytes` -> Stage 1 framing/unescape/RLE -> Stage 2 UTF-8/varint/TLV/CSV structured record decoding -> Stage 3 predicate filtering -> Stage 4 direct consumer). In a naive implementation in C or most compiled languages, separating each codec layer into a reusable function forces allocating an intermediate byte buffer, an intermediate token/string array, and an intermediate array of decoded structs.
+
+Under **Law M6**, UMP composes arbitrarily many **1-to-N** producers (nested emit loops such as RLE expansion, unescaping, or delimiter splitting) and **N-to-1** stateful consumers (multi-byte state machines such as 2-nibble hex decoding, 7-bit varint decoding, or length-prefixed TLV frame parsers) iteratively across stages $`S_1 \triangleright S_2 \triangleright \dots \triangleright S_k \triangleright \text{Sink}`$:
+
+- Each intermediate `Bytes`, `Utf8String`, `[T]`, or stream carrier vanishes into direct push transitions inside one flat `Theta` loop (`0 B` intermediate buffer allocations).
+- Structured output records (`RecordMake` / `TupleMake`) emitted directly into the downstream consumer are scalarized into SSA registers by inter-procedural SROA (`UMP-3A`) — eliminating struct heap boxing too.
+- Error boundaries (`#badEncoding`, `#truncated`, `else` handlers), `@fuel(n)` counts, and `@cryptosafe` barriers are strictly preserved and independently checked by `zed-verify`.
+
+**Before (clean modular 3-stage codec + consumer — zero manual loop fusion):**
+
+<pre><code><b>type</b> Frame = { tag: <b>int</b>, payload_sum: <b>int</b> };
+
+decode_hex(raw: <b>Bytes</b>) -&gt; <b>Bytes</b> = ...;        <i>// Stage 1: 2-to-1 byte decoder</i>
+parse_frames(buf: <b>Bytes</b>) -&gt; [Frame] = ...;   <i>// Stage 2: N-to-1 TLV struct parser</i>
+sum_tagged(fs: [Frame], want: <b>int</b>) -&gt; <b>int</b> =  <i>// Stage 3: direct consumer</i>
+  (fs.where(f -&gt; f.tag == want).map(f -&gt; f.payload_sum) &gt;&lt; (+)) <b>else</b> <b>#empty</b> -&gt; 0;
+
+process_wire(raw: <b>Bytes</b>, want: <b>int</b>) -&gt; <b>int</b> =
+  sum_tagged(parse_frames(decode_hex(raw)), want);</code></pre>
+
+**After (certified Law M6 + `UMP-3A` SROA — 1 allocation-less `Theta`, `0 B` heap):**
+
+<pre><code><i>// Compiler composes Stage 1 ▷ Stage 2 ▷ Stage 3 into one flat register-only loop:</i>
+<i>//   - No intermediate Bytes buffer for decode_hex</i>
+<i>//   - No intermediate [Frame] array or boxed Frame records</i>
+<i>//   - Raw input bytes stream directly into (tag, payload_sum, total) registers</i></code></pre>
+
+### Default Optimization Policy (Maximum Optimization Always On; Opt-Off for Debugging)
+
+Zed enables **maximum optimization by default** across `zedc run`, `zedc build`, `zedc test`, JIT, and AOT (`MiddleEndLevel::Release` + `OptLevel::Speed` + full algebraic reasoning, static verification, Perceus elision, SROA, and multi-carrier UMP fusion). Allocation elision and UMP rewrites are disabled **only** when optimization is explicitly turned off (e.g., `--opt off` / `MiddleEndLevel::Off` for step-level debugging or differential oracle comparison).
+
 ### Why Modular Zed Beats Idiomatic C Without Manual Memory Management
 
 In C, separating `build_indexed_scores` from `sum_scores` or `gen_candidates` from `first_over` forces heap allocation (`malloc`/hash-table buckets or a temporary array) unless the programmer manually fuses both functions into a single monolithic loop. Under the UMP, authors keep clean, composable, independently testable functions while the compiler certifies and lowers the cross-function boundary into register-only loops (`0 B` heap) or unconditional `rc == 1` in-place reuse.
@@ -369,3 +413,4 @@ The UMP enforces hard non-interference boundaries where elision or specializatio
 | **UMP-4 / 5** | §3.1–§3.2 | `crates/zed-opt/src/cross_fn_fuse/{role_scan,hoist*,lower,simplify}.rs` | `opt/fuse/guards_region.zed`, `opt/hoist/region.zed` | `UnifiedMemoryPlan` (M1/M2a/M3), `UnifiedMemoryPlanPart2` (M2b/M2c/M4) | Cross-function fusion & state-machine product suites |
 | **UMP-6A/B/C** | §5 | `crates/zed-opt/tests/ump_adversarial_fuzz.rs`, `verify/lean/ZedVerify.lean` | `tests/ump_smt_fuzz_{test,pmu_bench,pmu_neg_bench}.zed` | 40 UMP Lean 4 theorems (`422` total, `--trust=0`) + 512-mod diff + 730 forgeries | Core-0 `ZED_BENCH_REQUIRE_PMU=1` gate |
 | **UMP-7** | §5.3 | End-to-end AOT & JIT verification (`ZedPL/zed-benchmarks`) | Pure-Zed benchmark drivers | 4-way differential parity + `BytesExpectation::ExpectZero` | 14 C11-baseline benchmarks in [`ZedPL/zed-benchmarks`](https://github.com/ZedPL/zed-benchmarks) |
+| **UMP-8** | §3.4 | `crates/zed-opt/src/{carrier_fuse,codec_fuse,stream_bridge}/`, `jit_config.rs` | `opt/{carrier,codec,stream}_fuse.zed` | `zed-verify::carrier_codec_cert` (`Grade::Proved`) | Multi-carrier & multi-stage allocation-less codec suites vs. C11 + `--opt off` gate |

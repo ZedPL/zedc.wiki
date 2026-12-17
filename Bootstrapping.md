@@ -265,7 +265,7 @@ build/cargo/release/zedc --version
 build/cargo/release/zedc info --json
 ```
 
-Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene, and machine-checked Lean 4 certificate verifier soundness (`586` verified kernel theorems, `586` `#print axioms` guards, `656` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`):
+Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene, and machine-checked Lean 4 certificate verifier soundness (`622` verified kernel theorems, `622` `#print axioms` guards, `699` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`):
 
 ```bash
 cargo fmt --all -- --check
@@ -332,7 +332,7 @@ Reference `x86_64-linux` fixpoint digests from the pre-cut `zed0-v0.1` anchor:
 
 | Artifact | Size (bytes) | SHA-256 | BLAKE3-256 |
 | --- | ---: | --- | --- |
-| `stage1` (host `stage0`, `release_speed_lld`, `72.57s`) | `6,869,832` | `cdb643057c6ee43ef8da89f843d14e2dcd319eef6560ba54d7cff17f11b3f383` | distinct host-compiled genesis |
+| `stage1` (host `stage0`, `release_speed_lld`, `72.57s`) | `6,869,832` | `cdb643057c6ee43ef8da89f843d14e2dcd319eef6990ba54d7cff17f11b3f383` | distinct host-compiled genesis |
 | `stage2.o == stage3.o` (`s1->s2`: `16.50s`, `s2->s3`: `7.93s`, `1,397` fns) | `1,840,720` | `c9f23b1a4acbbe443c207b103c4985d2476902c77d4ab88c73b934d32d315138` | deterministic per-stage seal |
 | `stage2 == stage3` (stripped ELF64) | `1,349,776` | `e1d02d6d0fefad357b18f9c9381240a1b7ef7c5134dac4b340bd83252b053288` | `8838ba2074fa83174181470ea408d2393b238c7155d89f7d591b77d3fcc1efd7` |
 

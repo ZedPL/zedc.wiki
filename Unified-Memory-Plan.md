@@ -38,7 +38,7 @@ and drives $`v`$ as far **downward** in runtime cost as `zed-verify` can **indep
 ```mermaid
 flowchart TD
     ZIR["ZIR RVSDG Module + Perceus ModuleRcPlan"]
-    P1["Axis I: Algebraic Fusion (Laws M1-M4)"]
+    P1["Axis I: Algebraic Fusion (Laws M1-M6)"]
     P2["Axis II: Inter-Procedural SROA & Stack/Region Placement"]
     P3["Axis III: StaticCard Lattice & Polyvariant RC Specialization"]
     CERT["Tiny-TCB zed-verify BLAKE3 Certificate (Fail-Closed O(V+E))"]
@@ -94,7 +94,7 @@ The 6 unconditional `rc == 1` Perceus shims live in `crates/zed-codegen/src/rt_u
 - `zed_jit_atom_wrap_reuse_unique_owned(ctx, atoms, old, tag, ptr, len) -> Word`
 - `zed_jit_tuple_take_unique_owned(ctx, atoms, tup, idx) -> Word`
 - `zed_jit_record_take_unique_owned(ctx, atoms, rec, field_id) -> Word`
-- `zed_jit_drop_residual_unique_owned(ctx, agg, remaining_mask)`
+- `zed_jit_drop_residual_unique_owned(ctx, agg, remaining_mask)` — lowered via `direct_field_drop_mask` (`crates/zed-codegen/src/ssa_ump_reuse.rs`), which translates `RcOp::DropResidual::remaining_mask` from flattened ownership-slot bitspace into the direct field-index bitmask (falling back conservatively to `u64::MAX` for records or `> 64` fields so zero live fields are leaked).
 
 ### 1.3 Polyvariant Perceus Ownership Specialization (`UMP-2`)
 
@@ -131,7 +131,7 @@ Register  -->  StackLocal { enclosing_region }  -->  RegionArena { enclosing_reg
 ```
 
 1. **Inter-Procedural Scalar Replacement of Aggregates (`UMP-3A`, `Elided::Scalarized`):**
-   Small non-escaping structs, tuples, records, and closures whose field sets are statically fixed across direct call boundaries are flattened into unboxed scalar SSA parameters and return values (`crates/zed-opt/src/loop_record_sroa.rs`, `crates/zed-opt/src/certify_inline_sroa.rs`).
+   Small non-escaping structs, tuples, records (`1..=16` fields), fixed-key small maps (`1..=8` constant scalar keys), and closures whose field sets are statically fixed across direct call boundaries are flattened into unboxed scalar SSA parameters and multi-branch `Gamma` return values (`crates/zed-opt/src/interproc_sroa/{mod,analyze,scan,rewrite}.rs`, `loop_record_sroa.rs`, and `certify_inline_sroa.rs`, independently certified by `zed-verify::verify_interproc_sroa_cert`).
 
 <pre><code><b>struct</b> PairStats { total: <b>int</b>, count: <b>int</b> }
 
@@ -155,7 +155,7 @@ summarize(xs: [<b>int</b>]) -&gt; PairStats = <b>loop</b> i {
 
 ---
 
-## Part III — Cross-Function Algebraic Allocation Elision (Laws M1–M4: `UMP-4`, `UMP-5`)
+## Part III — Cross-Function Algebraic & Multi-Carrier Allocation Elision (Laws M1–M6: `UMP-4`, `UMP-5`, `UMP-8`)
 
 Unlike `ArrayPush` (which appends strictly in index order), `Map.set(k, v)` can **overwrite** an earlier binding for `k`, and `Set.insert(x)` **deduplicates** equal elements. Eliding an intermediate map, set, or producer buffer across function boundaries is sound **only** when an independently checkable algebraic law guarantees exact equivalence.
 
@@ -308,7 +308,7 @@ find_first_candidate(n: <b>int</b>, limit: <b>int</b>) -&gt; <b>int</b> = first_
   found' = <b>if</b> cand &gt; limit <b>then</b> cand <b>else</b> found;
 }.found;</code></pre>
 
-### Law M5 — Universal Multi-Carrier Deforestation (Lists/Arrays, Strings/Ropes, Bytes & Streams)
+### Law M5 — Universal Multi-Carrier Deforestation (`carrier_fuse` & `stream_bridge`: Lists/Arrays, Strings/Ropes, Bytes & Streams)
 
 The UMP treats **every** Zed carrier uniformly — not just `Map` and `Set`. Any pure producer/consumer boundary over:
 
@@ -319,7 +319,7 @@ The UMP treats **every** Zed carrier uniformly — not just `Map` and `Set`. Any
 
 obeys the same Tier-0 allocation-elision contract (`Elided::FusedStream`): intermediate slices fold algebraically (`slice(slice(x, a, b), c, d) -> slice(x, a + c, min(a + d, b))`, `len(concat(a, b)) -> len(a) + len(b)`), and non-escaping intermediate carriers are hoisted directly into the downstream consumer's `Theta` loop with `0 B` heap allocation.
 
-### Law M6 — Multi-Stage Allocation-Less Codec Push-Automaton Composition (`UMP-8`)
+### Law M6 — Multi-Stage Allocation-Less Codec Push-Automaton Composition (`codec_fuse`, `UMP-8`)
 
 Real-world decoders and data pipelines compose **multiple heterogeneous stages** (e.g., `raw: Bytes` -> Stage 1 framing/unescape/RLE -> Stage 2 UTF-8/varint/TLV/CSV structured record decoding -> Stage 3 predicate filtering -> Stage 4 direct consumer). In a naive implementation in C or most compiled languages, separating each codec layer into a reusable function forces allocating an intermediate byte buffer, an intermediate token/string array, and an intermediate array of decoded structs.
 
@@ -368,11 +368,12 @@ An unsound uniqueness claim causes use-after-free or silent aliased mutation; an
 
 - `crates/zed-verify/src/memory_plan_check.rs` (`build_memory_plan_cert`, `verify_memory_plan_cert`) — mirrored in `zed/selfhost/verify/memory_plan_check.zed`. Re-checks linear ownership credit `1`, absence of unguarded `Dup` prior to unique consumption, `Gamma`/`Theta` join soundness, and non-escaping `StackLocal`/`RegionArena` bounds.
 - `crates/zed-verify/src/rc_spec_check.rs` & `crates/zed-verify/src/rc_spec_iso.rs` (`build_rc_spec_cert`, `verify_rc_spec_cert`) — mirrored in `zed/selfhost/verify/rc_spec_check.zed`. Verifies structural clone isomorphism, call-site ownership seeding, and inductive invariance of every `UMP-2` clone.
-- `zed/selfhost/verify/sroa_check.zed` & `sroa_check_codec.zed` — verifies inter-procedural SROA field flattening certificates.
+- `crates/zed-verify/src/interproc_sroa_check.rs` (`verify_interproc_sroa_cert`) — mirrored in `zed/selfhost/verify/interproc_sroa_check.zed`, `sroa_check.zed`, & `sroa_check_codec.zed` — verifies inter-procedural parameter and multi-branch return SROA field flattening certificates.
+- `crates/zed-verify/src/carrier_codec_cert.rs` (`CARRIER_CODEC_CERT_TAG = "zed.verify.carrier_codec_fuse.v1"`, `verify_carrier_codec_cert`) — mirrored in `zed/selfhost/verify/carrier_codec_cert.zed` & `carrier_codec_cert_check.zed` — independently verifies Law M5/M6 multi-carrier and multi-stage codec fusion, strict non-escape, left-to-right fallible error order (`ElseHandle`), `@fuel`, and `@cryptosafe` isolation in $`O(V + E)`$ linear time.
 
-### 4.2 Machine-Checked UMP Theorems in Lean 4 (`556` Total Kernel Theorems)
+### 4.2 Machine-Checked UMP Theorems in Lean 4 (`586` Total Kernel Theorems)
 
-`verify/lean/ZedVerify.lean` (`Lean 4.36.0`, `--trust=0`, `556` theorems, `556` `#print axioms` guards, `614` definitions, `0` `sorry`/`admit`, gated by `xtask check-lean-gate`) includes **40+ dedicated UMP theorems** across its UMP & memory-plan namespaces:
+`verify/lean/ZedVerify.lean` (`Lean 4.36.0`, `lean --trust=0 -DwarningAsError=true`, `586` theorems, `586` `#print axioms` guards, `656` definitions, `0` `sorry`/`admit`, gated by `xtask check-lean-gate`) includes **40+ dedicated UMP theorems** across its UMP & memory-plan namespaces:
 
 - **`ZedVerify.UnifiedMemoryPlan` (25 theorems):** `StaticCard` semilattice laws (`join_comm`, `join_assoc`, `join_idem`), non-forgery (`unique_not_forged_from_dynamic`, `unique_not_forged_from_knownShared`, `borrowed_forbids_mutation`), elision soundness (`unique_cow_elision_eq`, `unique_drop_elision_eq`, `unique_reuse_elision_eq`, `knownShared_drop_preserves_live`), polyvariant specialization (`polyvariant_spec_preserves_eval`), Law M1 (`map_distinct_keys_stream_fold_eq`), Law M2a (`map_last_write_wins_query_eq`), Law M3 (`set_idempotent_fold_eq`), and `RegionArena` bulk-drop isolation (`region_arena_bulk_drop_preserves_external`).
 - **`ZedVerify.UnifiedMemoryPlanPart2` (15 theorems):** Law M2b homomorphic aggregation (`map_homomorphic_agg_eq`), Law M2c key-preserving pipeline fusion (`map_to_map_pipeline_eq`), Law M4 state-machine product fusion (`state_machine_product_fusion_eq`), inter-procedural SROA flattening (`interproc_sroa_field_flatten_eq`), and poisoned-heap oracle soundness (`poison_oracle_accepts_unique`, `poison_oracle_rejects_aliased`).
@@ -405,12 +406,12 @@ The UMP enforces hard non-interference boundaries where elision or specializatio
 
 | Phase | Spec Section | Rust Implementation (`ZedPL/zedc`) | Selfhost Mirror (`zed/selfhost/`) | Verifier & Lean 4 Proof | Benchmarks / Tests |
 | --- | --- | --- | --- | --- | --- |
-| **UMP-1A** | §4.1 | `crates/zed-zir/src/memory_plan{,_eval,_ops,_rc,_ctrl}.rs` | `zir/memory_plan.zed` | `zed-verify::memory_plan_check` (`verify/memory_plan_check.zed`), `UnifiedMemoryPlan` | `ump_memory_plan_cert_{soundness,pmu}.rs` |
+| **UMP-1A** | §4.1 | `crates/zed-zir/src/memory_plan{,_eval,_ops,_rc,_ctrl}.rs` | `zir/memory_plan{,_eval,_ctrl,_ops,_rc,_arena}.zed` | `zed-verify::memory_plan_check` (`verify/memory_plan_check.zed`), `UnifiedMemoryPlan` | `ump_memory_plan_cert_{soundness,pmu}.rs` |
 | **UMP-1B / RT** | §4.3 | `crates/zed-rt/src/heap_unique_drop.rs` | Runtime C-ABI (`zed_rt_drop_unique`, `zed_rt_assert_unique`) | `UnifiedMemoryPlan` (`unique_*_elision_eq`), `UnifiedMemoryPlanPart2` (`poison_oracle_*`) | Poisoned-heap `ZED_RT_ASSERT_UNIQUE=1` suite |
 | **UMP-1B-SHIMS** | §4.3 | `crates/zed-codegen/src/rt_ump_fast{,_shims}.rs`, `rt_symbols.rs`, `rt_archive_src.rs` | `codegen/rt_ump_fast.zed` | `UmpRtSymbols` + poisoned-heap oracle | `ump_fast_shims_{soundness,pmu}.rs` (Core-0 PMU, `0 B` heap) |
-| **UMP-2** | §4.2 | `crates/zed-opt/src/rc_specialize/{mod,analyze,clone,profit}.rs` | `verify/rc_spec_check.zed` | `zed-verify::{rc_spec_check, rc_spec_iso}`, `polyvariant_spec_preserves_eval` | `ump_rc_specialize_{soundness,pmu,cov*}.rs` |
-| **UMP-3A / 3B** | §3.3 | `crates/zed-opt/src/{loop_record_sroa,certify_inline_sroa}.rs`, `ssa_fast_loop_stack.rs`, `ssa_lower_frame.rs` | `opt/{loop_record_sroa,certify_inline_sroa}.zed`, `verify/sroa_check*.zed` | `interproc_sroa_field_flatten_eq`, `region_arena_bulk_drop_preserves_external` | SROA & stack-escape soundness/PMU tests |
+| **UMP-2** | §4.2 | `crates/zed-opt/src/rc_specialize/{mod,analyze,clone,profit}.rs` | `opt/rc_specialize/`, `verify/rc_spec_check.zed` | `zed-verify::{rc_spec_check, rc_spec_iso}`, `polyvariant_spec_preserves_eval` | `ump_rc_specialize_{soundness,pmu,cov*}.rs` |
+| **UMP-3A / 3B** | §3.3 | `crates/zed-opt/src/{interproc_sroa/,loop_record_sroa.rs,certify_inline_sroa.rs}`, `ssa_fast_loop_stack.rs`, `ssa_lower_frame.rs` | `opt/{interproc_sroa/,loop_record_sroa.zed,certify_inline_sroa.zed}`, `verify/{interproc_sroa_check,sroa_check*}.zed` | `interproc_sroa_field_flatten_eq`, `region_arena_bulk_drop_preserves_external` | SROA & stack-escape soundness/PMU tests |
 | **UMP-4 / 5** | §3.1–§3.2 | `crates/zed-opt/src/cross_fn_fuse/{role_scan,hoist*,lower,simplify}.rs` | `opt/fuse/guards_region.zed`, `opt/hoist/region.zed` | `UnifiedMemoryPlan` (M1/M2a/M3), `UnifiedMemoryPlanPart2` (M2b/M2c/M4) | Cross-function fusion & state-machine product suites |
-| **UMP-6A/B/C** | §5 | `crates/zed-opt/tests/ump_adversarial_fuzz.rs`, `verify/lean/ZedVerify.lean` | `tests/ump_smt_fuzz_{test,pmu_bench,pmu_neg_bench}.zed` | Dedicated UMP Lean 4 theorems (`556` total, `--trust=0`) + 512-mod diff + 730 forgeries | Core-0 `ZED_BENCH_REQUIRE_PMU=1` gate |
+| **UMP-6A/B/C** | §5 | `crates/zed-opt/tests/ump_adversarial_fuzz.rs`, `verify/lean/ZedVerify.lean` | `tests/ump_smt_fuzz_{test,pmu_bench,pmu_neg_bench}.zed` | Dedicated UMP Lean 4 theorems (`586` total, `--trust=0`) + 512-mod diff + 730 forgeries | Core-0 `ZED_BENCH_REQUIRE_PMU=1` gate |
 | **UMP-7** | §5.3 | End-to-end AOT & JIT verification (`ZedPL/zed-benchmarks`) | Pure-Zed benchmark drivers | 4-way differential parity + `BytesExpectation::ExpectZero` | 14 C11-baseline benchmarks in [`ZedPL/zed-benchmarks`](https://github.com/ZedPL/zed-benchmarks) |
-| **UMP-8** | §3.4 | `crates/zed-opt/src/{carrier_fuse,codec_fuse,stream_bridge}/`, `jit_config.rs` | `opt/{carrier,codec,stream}_fuse.zed` | `zed-verify::carrier_codec_cert` (`Grade::Proved`) | Multi-carrier & multi-stage allocation-less codec suites vs. C11 + `--opt off` gate |
+| **UMP-8** | §3.4 | `crates/zed-opt/src/{carrier_fuse,codec_fuse,stream_bridge}/`, `jit_config.rs` | `opt/{carrier_fuse*,codec_fuse*,stream_bridge*}.zed` | `zed-verify::carrier_codec_cert` (`verify/carrier_codec_cert*.zed`, `Grade::Proved`) | Multi-carrier & multi-stage allocation-less codec suites vs. C11 + `--opt off` gate |

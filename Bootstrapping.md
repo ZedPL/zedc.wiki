@@ -265,11 +265,12 @@ build/cargo/release/zedc --version
 build/cargo/release/zedc info --json
 ```
 
-Verify formatting, strict acyclic crate DAG hygiene, and machine-checked Lean 4 certificate verifier soundness (`556` verified kernel theorems, `556` `#print axioms` guards, `614` definitions, `0` `sorry`/`admit`, `--trust=0`):
+Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene, and machine-checked Lean 4 certificate verifier soundness (`586` verified kernel theorems, `586` `#print axioms` guards, `656` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`):
 
 ```bash
 cargo fmt --all -- --check
 cargo run --offline -p xtask -- check-dag
+cargo run --offline -p xtask -- check-lean-gate
 lean --trust=0 -DwarningAsError=true verify/lean/ZedVerify.lean
 ```
 

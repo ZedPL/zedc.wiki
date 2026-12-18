@@ -265,7 +265,7 @@ build/cargo/release/zedc --version
 build/cargo/release/zedc info --json
 ```
 
-Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene, and machine-checked Lean 4 certificate verifier soundness (`622` verified kernel theorems, `622` `#print axioms` guards, `699` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`):
+Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene (`21/22` Rust crates closed `>= 95.00%` unrounded R/F/L + `4/5` slices of `zed-rt`, `22/22` nearing completion prior to Rust retirement), and machine-checked Lean 4 certificate verifier soundness (`813` verified kernel theorems, `813` `#guard_msgs in #print axioms` guards, `933` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`, `v4.36.0`):
 
 ```bash
 cargo fmt --all -- --check
@@ -387,5 +387,5 @@ To defend permanently against Ken Thompson's *"Reflections on Trusting Trust"* a
 | Step | Tag / Anchor | Parent Seed | Breaking / Migration Changes | Exact Rebuild Command | Hermetic Fixpoint (`stage2 == stage3`) |
 | --- | --- | --- | --- | --- | --- |
 | `0` | `rust-bootstrap-v0.1` *(archived at retirement)* | Rust host (`cargo --locked`) | Genesis Rust bootstrap host (`stage0`) compiling the initial pure-Zed self-hosting compiler (`stage1 -> stage2 == stage3`). | See **Section 4.2–4.5** (`cargo build --release --locked -p zedc` + hermetic `stage1 -> stage2 == stage3` + Wheeler DDC). | *Pinned at Rust retirement cut (pre-cut anchor `zed0-v0.1`: `e1d02d6d...`, `1,349,776 B`).* |
-| `1` | `v0.0.1` *(pure-Zed genesis)* | Step `0` (`stage3`) | Rust compiler (`crates/`, `Cargo.toml`, `Cargo.lock`) retired from `main`; canonical 4-space indentation; first-class bijective maps (`K <-> V`); single-`else` multi-arm failure syntax. | See **Section 1.2** (`env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./stage3 emit-obj ...` -> `zedc_v0.0.1` fixpoint). | *Pinned at `v0.0.1` tag release (`SHA256SUMS.txt` + `BLAKE3SUMS`).* |
+| `1` | `v0.0.1` *(pure-Zed genesis)* | Step `0` (`stage3`) | Rust compiler (`crates/`, `Cargo.toml`, `Cargo.lock`) retired from `main`; canonical 4-space indentation & packed consecutive top-level imports; first-class bijective maps (`K <-> V`); single-`else` multi-arm failure syntax. | See **Section 1.2** (`env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./stage3 emit-obj ...` -> `zedc_v0.0.1` fixpoint). | *Pinned at `v0.0.1` tag release (`SHA256SUMS.txt` + `BLAKE3SUMS`).* |
 | `N` | `bootstrap-step-N` *(append on every future breaking change)* | Step `N-1` | Document exact breaking syntax/semantic/ABI/CLI delta, bridge commit SHA (Commit A) and adoption commit SHA (Commit B), and any updated CLI flags. | `env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./zedc_step_{N-1} emit-obj ...` (plus `stage2 == stage3` check). | *Exact `stage2.o == stage3.o` & binary SHA-256 / BLAKE3-256.* |

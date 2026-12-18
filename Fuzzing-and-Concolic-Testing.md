@@ -300,3 +300,7 @@ demo_smt_certified() -&gt; <b>bool</b> {
 ### 5.2 Real Defects Found by Dogfooding `libzed.fuzz_smt`
 
 Running `libzed.fuzz_smt` directly against `zedc` and `libzed` itself has caught real high-severity bugs that hand-written unit tests missed — including a 32-byte crafted arena header OOM DoS in C-FFI graph import (now hardened with strict `cap <= buf.len` and upper-cap guards), a grammar printer choice-alternation mismatch, a secret-width shift check edge case under `@cryptosafe`, and backend edge-case arithmetic differential discrepancies (`i64::MIN div (-1)`, arithmetic right-shift vs. logical right-shift, and signed modulo edge cases). Each bug was shrunk to a minimal deterministic test case and added permanently to the regression suite.
+
+### 5.3 Compiler-Level 4-Way Adversarial SMT Fuzzer Waves (Waves 1–4)
+
+In addition to `libzed.fuzz_smt`, `ZedPL/zedc` runs four continuous 4-way differential SMT fuzzer suites covering UMP-6A (`512` modules + `730` certificate forgeries), Wave 2 (`132`-program optimizer fuzzer + `BUG-W2-01`), Wave 3 (`160`-program UMP/SROA/BCE/`ParFork`/Tarjan fuzzer), and Wave 4 (`160`-program codec/protobuf/grammar/`SmallBytes` fuzzer) — see [Verification](Verification) for full metrics and Lean 4 (`1,255`-theorem) proof coverage.

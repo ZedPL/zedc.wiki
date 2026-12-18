@@ -265,7 +265,7 @@ build/cargo/release/zedc --version
 build/cargo/release/zedc info --json
 ```
 
-Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene (**`22/22` Rust crates closed** at `>= 95.00%` unrounded R/F/L coverage prior to Rust retirement), and machine-checked Lean 4 certificate verifier soundness (**`955` verified kernel theorems**, `955` `#guard_msgs in #print axioms` guards, `1,055` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`, `v4.36.0`):
+Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene (**`22/22` Rust crates closed** at `>= 95.00%` unrounded R/F/L coverage prior to Rust retirement), and machine-checked Lean 4 certificate verifier soundness (**`1,255` verified kernel theorems**, `1,255` `#guard_msgs in #print axioms` guards, `1,303` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`, `v4.36.0`; see [Verification](Verification)):
 
 ```bash
 cargo fmt --all -- --check
@@ -387,12 +387,14 @@ To defend permanently against Ken Thompson's *"Reflections on Trusting Trust"* a
 | Step | Tag / Anchor | Parent Seed | Breaking / Migration Changes | Exact Rebuild Command | Hermetic Fixpoint (`stage2 == stage3`) |
 | --- | --- | --- | --- | --- | --- |
 | `0` | `rust-bootstrap-v0.1` *(archived at retirement)* | Rust host (`cargo --locked`) | Genesis Rust bootstrap host (`stage0`) compiling the initial pure-Zed self-hosting compiler (`stage1 -> stage2 == stage3`). | See **Section 4.2–4.5** (`cargo build --release --locked -p zedc` + hermetic `stage1 -> stage2 == stage3` + Wheeler DDC). | *Pinned at Rust retirement cut (pre-cut anchor `zed0-v0.1`: `e1d02d6d...`, `1,349,776 B`).* |
-| `1` | `v0.0.1` *(pure-Zed genesis)* | Step `0` (`stage3`) | Rust compiler (`crates/`, `Cargo.toml`, `Cargo.lock`) retired from `main`; canonical 4-space indentation & packed consecutive top-level imports; first-class bijective maps (`K <-> V`); single-`else` multi-arm failure syntax. | See **Section 1.2** (`env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./stage3 emit-obj ...` -> `zedc_v0.0.1` fixpoint). | *Pinned at `v0.0.1` tag release (`SHA256SUMS.txt` + `BLAKE3SUMS`).* |
+| `1` | `v0.0.1` *(pure-Zed genesis)* | Step `0` (`stage3`) | Rust compiler (`crates/`, `Cargo.toml`, `Cargo.lock`) retired from `main`; canonical 2-space indentation (`CANON_INDENT_WIDTH = 2`, `<= 110` cols) & packed consecutive top-level imports; first-class bijective maps (`K <-> V`); single-`else` multi-arm failure syntax. | See **Section 1.2** (`env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./stage3 emit-obj ...` -> `zedc_v0.0.1` fixpoint). | *Pinned at `v0.0.1` tag release (`SHA256SUMS.txt` + `BLAKE3SUMS`).* |
 | `N` | `bootstrap-step-N` *(append on every future breaking change)* | Step `N-1` | Document exact breaking syntax/semantic/ABI/CLI delta, bridge commit SHA (Commit A) and adoption commit SHA (Commit B), and any updated CLI flags. | `env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./zedc_step_{N-1} emit-obj ...` (plus `stage2 == stage3` check). | *Exact `stage2.o == stage3.o` & binary SHA-256 / BLAKE3-256.* |
 
 ---
 
-## Post-Retirement Architecture Blueprints
+## Post-Retirement Architecture Blueprints & Related Guides
 
 - [`docs/CORE_MINIMIZATION_STDLIB_PUSHDOWN.md`](https://github.com/ZedPL/zedc/blob/main/docs/CORE_MINIMIZATION_STDLIB_PUSHDOWN.md) (§9.2 — shrinking ZIR `PrimOp` `129 -> ~52` and pushing `~46,500+` LOC out of the compiler core into `zed/prelude/` and `ZedPL/libzed` via `S0` PE + UMP).
 - [`docs/TWO_AXIS_COMPILER_SPECIALIZATION.md`](https://github.com/ZedPL/zedc/blob/main/docs/TWO_AXIS_COMPILER_SPECIALIZATION.md) (§10.0 — specializing every `zedc` binary along `CompilerBuild = HostSpec × CompilerTargetProfile` with zero `#ifdef` and `0 B` pruned backends/linkers/CLI subsystems).
+- **[Verification](Verification)** — `1,255` zero-trust Lean 4 theorems, `22/22` closed Rust crates, and Waves 1–4 adversarial SMT fuzzing.
+- **[Tooling & MCP](Tooling-and-MCP)** — 19-tool LSP-backed MCP `2024-11-05` server and `zedc` CLI verification commands.

@@ -2,12 +2,15 @@
 
 - **[Home](Home)**
 - **[1. Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma)**
-- **[2. Zed Features](Zed-Features)**
-- **[3. Partial Evaluation](Partial-Evaluation)**
-- **[4. Unified Memory Plan](Unified-Memory-Plan)**
-- **[5. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
-- **[6. Bootstrapping (`v0.0.1`)](Bootstrapping)**
-- **[7. Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)**
+- **[2. Language Guide](Language-Guide)**
+- **[3. Zed Features](Zed-Features)**
+- **[4. Partial Evaluation](Partial-Evaluation)**
+- **[5. Unified Memory Plan](Unified-Memory-Plan)**
+- **[6. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
+- **[7. Tooling & MCP](Tooling-and-MCP)**
+- **[8. Verification & Formal Proofs](Verification)**
+- **[9. Bootstrapping (`v0.0.1`)](Bootstrapping)**
+- **[10. Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)**
 
 ---
 

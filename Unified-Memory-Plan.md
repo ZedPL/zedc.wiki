@@ -373,15 +373,16 @@ An unsound uniqueness claim causes use-after-free or silent aliased mutation; an
 - `crates/zed-verify/src/interproc_sroa_check.rs` (`verify_interproc_sroa_cert`) — mirrored in `zed/selfhost/verify/interproc_sroa_check.zed`, `sroa_check.zed`, & `sroa_check_codec.zed` — verifies inter-procedural parameter and multi-branch return SROA field flattening certificates.
 - `crates/zed-verify/src/carrier_codec_cert.rs` (`CARRIER_CODEC_CERT_TAG = "zed.verify.carrier_codec_fuse.v1"`, `verify_carrier_codec_cert`) — mirrored in `zed/selfhost/verify/carrier_codec_cert.zed` & `carrier_codec_cert_check.zed` — independently verifies Law M5/M6 multi-carrier and multi-stage codec fusion, strict non-escape, left-to-right fallible error order (`ElseHandle`), `@fuel`, and `@cryptosafe` isolation in $`O(V + E)`$ linear time.
 
-### 4.2 Machine-Checked UMP Theorems in Lean 4 (`955` Total Kernel Theorems)
+### 4.2 Machine-Checked UMP Theorems in Lean 4 (`1,255` Total Kernel Theorems)
 
-`verify/lean/ZedVerify.lean` (`Lean 4.36.0`, `lean --trust=0 -DwarningAsError=true`, **`955` theorems**, **`955` `#guard_msgs in #print axioms` guards**, **`1,055` definitions**, `0` `sorry`/`admit`, gated by `xtask check-lean-gate`) formally verifies the UMP memory model, SROA, codec fusion, and Wave 5–8 fast-path optimizations:
+`verify/lean/ZedVerify.lean` (`Lean 4.36.0`, `lean --trust=0 -DwarningAsError=true`, **`1,255` theorems**, **`1,255` `#guard_msgs in #print axioms` guards**, **`1,303` definitions**, `0` `sorry`/`admit`, gated by `xtask check-lean-gate`) formally verifies the UMP memory model, SROA, zero-alloc constant-stack codec fusion, and Waves 5–12 fast-path optimizations (see [Verification](Verification)):
 
 - **`ZedVerify.UnifiedMemoryPlan` & `UnifiedMemoryPlanPart2` / `Part3`:** `StaticCard` semilattice laws (`join_comm`, `join_assoc`, `join_idem`), non-forgery (`unique_not_forged_from_dynamic`, `unique_not_forged_from_knownShared`, `borrowed_forbids_mutation`), elision soundness (`unique_cow_elision_eq`, `unique_drop_elision_eq`, `unique_reuse_elision_eq`, `knownShared_drop_preserves_live`), polyvariant specialization (`polyvariant_spec_preserves_eval`), Laws M1–M4 (`map_distinct_keys_stream_fold_eq`, `map_last_write_wins_query_eq`, `map_homomorphic_agg_eq`, `map_to_map_pipeline_eq`, `set_idempotent_fold_eq`, `state_machine_product_fusion_eq`), `RegionArena` bulk-drop isolation (`region_arena_bulk_drop_preserves_external`), and poisoned-heap oracle soundness (`poison_oracle_accepts_unique`, `poison_oracle_rejects_aliased`).
 - **SROA, Stack, Residual & Codec Namespaces:** `ZedVerify.MemoryPlanStack`, `ZedVerify.DropResidualMask`, `ZedVerify.GammaTupleSplitTree`, `ZedVerify.InterprocSroa`, `ZedVerify.CarrierCodecFusion`, and `ZedVerify.BuffaCodecLaws`.
 - **Wave 5 Proofs:** `ZedVerify.OutcomeDisjointRestitution` (generalized `rc == 2 -> rc == 1` restitution across disjoint outcome arms), `ZedVerify.SmallBytesRegPack` (inline register-packed `SmallBytes`), `ZedVerify.StrictIeeeUnroll4` (bit-exact IEEE-754 4-way unrolling), and `ZedVerify.FlatSlabBorrowedRetain` (borrowed-retain elision on flat slabs).
 - **Wave 6 Proofs:** `ZedVerify.WaveP2bFlatMutBce` (flat-mutator bounds-check elision), `ZedVerify.HwFloorCeilTrunc` (hardware `floor`/`ceil`/`trunc` equivalence), `ZedVerify.AdStrictIeeeCse` (strict-IEEE AD CSE soundness), and `ZedVerify.BiMapInvolutionSubtype` (bijective map `.inv.inv` involution and subtyping).
-- **Wave 7–8 Proofs (`813 -> 955`):** `LoopRecordSroa` (multi-level loop-carried nested-record `Theta` SROA), `UmpRecordTreeReuse` (algebraic-union tree reuse pool with `0` extra heap bytes), `DualLayerOwnDemandBorrow` (dual-layer OWN/DEMAND Perceus borrow inference & `#owned` promotion), `LivePatchEpochBatch` (zero-Arc shared batch live-patching), and `MlPushdownFusion` (zero-alloc ML pushdown kernels: `online_reduce`, `quant_gemm`, `vmap_batch`).
+- **Wave 7–8 Proofs (`813 -> 955`):** `LoopRecordSroa`, `UmpRecordTreeReuse`, `DualLayerOwnDemandBorrow`, `LivePatchEpochBatch`, and `MlPushdownFusion`.
+- **Wave 9–12 Proofs (`955 -> 1,255`, +300 theorems):** `NestedRecordThetaSroa`, `InlineSmallStrSliceSplit`, `LemireFastModCmov`, `MlirRuntimeBoundsCap`, `UnionReuseOwnedPromotion`, `HeartbeatDequeWavefront`, `IntDomainHullSpanUnion`, `DbspEmptyDeltaMonotonic`, `LineIndexBimapSoundness`, `MutMethodForm23Bisim`, `CrossFnStreamFusion`, `TwoAxisSpecSoundness`, `StdlibPushdownEquiv`, `SwarTextScanSoundness`, `Slicing8Crc32Deflate`, `RecordWithSroaBisim`, `Stage1ConcatLinear`, `CodecGrammarZeroAlloc`, `SelfhostFixpointWheeler`, `InnerLicmAffineIvSr`, `CryptosafeHoistSwarAscii`, `StrSplitJoinStreaming`, `Unroll4TailPerceusRc`, `StaticStrEqRodata`, and `BytesConcatPerceusGrowth`.
 
 ### 4.3 Poisoned-Heap `rc == 1` Runtime Oracle (`ZED_RT_ASSERT_UNIQUE=1`)
 
@@ -393,7 +394,7 @@ In `crates/zed-rt/src/heap_unique_drop.rs`, enabling `ZED_RT_ASSERT_UNIQUE=1` (o
 
 - **2-Adic `QF_BV` / `QF_LIA` Key-Collision Witnesses:** Synthesizes modular wraparound and colliding-key counterexamples ($`f(i_1) = f(i_2)`$ with $`i_1 \neq i_2`$) to verify Laws M1, M2a, and M3 never miscompile colliding keys.
 - **512-Module 4-Way Differential Parity:** Compares `zed-kernel` (unoptimized semantic oracle) == Pre-UMP JIT == Post-UMP JIT == Stripped AOT ELF with `live_objects() == 0` and `unique_poison_trips() == 0`.
-- **730-Forgery Certificate Fuzzing:** Mutates `StaticCard`, elision bitmasks, clone entries, and BLAKE3 digests to verify `zed-verify` rejects 100% of forged certificates fail-closed.
+- **730-Forgery Certificate Fuzzing & Waves 2–4 4-Way SMT Fuzzers:** Mutates `StaticCard`, elision bitmasks, clone entries, and BLAKE3 digests (`100%` rejected fail-closed), reinforced by Wave 2 (132-program 4-way opt), Wave 3 (160-program UMP/SROA/BCE/ParFork/Tarjan), and Wave 4 (160-program codec/protobuf/grammar/`SmallBytes`) SMT fuzzers (see [Verification](Verification)).
 
 ### 4.5 Strict Isolation Guarantees
 
@@ -411,17 +412,18 @@ The UMP enforces hard non-interference boundaries where elision or specializatio
 
 | Phase | Spec Section | Rust Implementation (`ZedPL/zedc`) | Selfhost Mirror (`zed/selfhost/`) | Verifier & Lean 4 Proof | Benchmarks / Tests |
 | --- | --- | --- | --- | --- | --- |
+| **UMP-0** | §1–§2 | Normative Chapter 5.10 spec & baseline Perceus/`cross_fn_fuse` audit | Architecture baseline (`10-unified-memory-plan.md`) | Spec & trust-boundary contract | Baseline gap audit |
 | **UMP-1A** | §4.1 | `crates/zed-zir/src/memory_plan{,_eval,_ops,_rc,_ctrl}.rs` | `zir/memory_plan{,_eval,_ctrl,_ops,_rc,_arena}.zed` | `zed-verify::memory_plan_check` (`verify/memory_plan_check.zed`), `UnifiedMemoryPlan` | `ump_memory_plan_cert_{soundness,pmu}.rs` |
 | **UMP-1B / RT** | §4.3 | `crates/zed-rt/src/heap_unique_drop.rs` | Runtime C-ABI (`zed_rt_drop_unique`, `zed_rt_assert_unique`) | `UnifiedMemoryPlan` (`unique_*_elision_eq`), `UnifiedMemoryPlanPart2` (`poison_oracle_*`) | Poisoned-heap `ZED_RT_ASSERT_UNIQUE=1` suite |
 | **UMP-1B-SHIMS** | §4.3 | `crates/zed-codegen/src/rt_ump_fast{,_shims}.rs`, `rt_symbols.rs`, `rt_archive_src.rs` | `codegen/rt_ump_fast.zed` | `UmpRtSymbols` + poisoned-heap oracle | `ump_fast_shims_{soundness,pmu}.rs` (Core-0 PMU, `0 B` heap) |
 | **UMP-2** | §4.2 | `crates/zed-opt/src/rc_specialize/{mod,analyze,clone,profit}.rs` | `opt/rc_specialize/`, `verify/rc_spec_check.zed` | `zed-verify::{rc_spec_check, rc_spec_iso}`, `polyvariant_spec_preserves_eval` | `ump_rc_specialize_{soundness,pmu,cov*}.rs` |
 | **UMP-3A / 3B** | §3.3 | `crates/zed-opt/src/{interproc_sroa/,loop_record_sroa.rs,certify_inline_sroa.rs}`, `ssa_fast_loop_stack.rs`, `ssa_lower_frame.rs` | `opt/{interproc_sroa/,loop_record_sroa.zed,certify_inline_sroa.zed}`, `verify/{interproc_sroa_check,sroa_check*}.zed` | `interproc_sroa_field_flatten_eq`, `region_arena_bulk_drop_preserves_external` | SROA & stack-escape soundness/PMU tests |
 | **UMP-4 / 5** | §3.1–§3.2 | `crates/zed-opt/src/cross_fn_fuse/{role_scan,hoist*,lower,simplify}.rs` | `opt/fuse/guards_region.zed`, `opt/hoist/region.zed` | `UnifiedMemoryPlan` (M1/M2a/M3), `UnifiedMemoryPlanPart2` (M2b/M2c/M4) | Cross-function fusion & state-machine product suites |
-| **UMP-6A/B/C** | §5 | `crates/zed-opt/tests/ump_adversarial_fuzz.rs`, `verify/lean/ZedVerify.lean` | `tests/ump_smt_fuzz_{test,pmu_bench,pmu_neg_bench}.zed` | Dedicated UMP & Wave 5–8 Lean 4 theorems (`955` total, `955` guards, `1,055` defs, `--trust=0`, `v4.36.0`) + 512-mod diff + 730 forgeries | Core-0 `ZED_BENCH_REQUIRE_PMU=1` gate |
+| **UMP-6A/B/C** | §5 | `crates/zed-opt/tests/ump_adversarial_fuzz.rs`, `verify/lean/ZedVerify.lean` | `tests/ump_smt_fuzz_{test,pmu_bench,pmu_neg_bench}.zed` | Dedicated UMP & Wave 5–12 Lean 4 theorems (`1,255` total, `1,255` guards, `1,303` defs, `--trust=0`, `v4.36.0`) + Waves 1–4 SMT fuzzers | Core-0 `ZED_BENCH_REQUIRE_PMU=1` gate |
 | **UMP-7** | §5.3 | End-to-end AOT & JIT verification (`ZedPL/zed-benchmarks`) | Pure-Zed benchmark drivers | 4-way differential parity + `BytesExpectation::ExpectZero` | 14 C11-baseline benchmarks in [`ZedPL/zed-benchmarks`](https://github.com/ZedPL/zed-benchmarks) |
 | **UMP-8** | §3.4 | `crates/zed-opt/src/{carrier_fuse,codec_fuse,stream_bridge}/`, `jit_config.rs` | `opt/{carrier_fuse*,codec_fuse*,stream_bridge*}.zed` | `zed-verify::carrier_codec_cert` (`verify/carrier_codec_cert*.zed`, `Grade::Proved`) | Multi-carrier & multi-stage allocation-less codec suites vs. C11 + `--opt off` gate |
 
-### Post-UMP-8 Codegen, Reuse & Concurrency Optimization Waves (`#111`–`#117`)
+### Post-UMP-8 Codegen, Zero-Alloc Constant-Stack Codecs & Runtime Waves (`#111`–`a1456e29d`)
 
 Building directly on `UMP-1..UMP-8`, the latest optimization waves on `ZedPL/zedc` `main` close the remaining register-placement, reuse, and multicore-dispatch gaps:
 
@@ -429,7 +431,10 @@ Building directly on `UMP-1..UMP-8`, the latest optimization waves on `ZedPL/zed
 - **`#112` Cold-Path Splitting + Inline 112-Bit Register `SmallStr`/`SmallBytes` Slicing (`12.33x`):** Splits cold allocation/error stubs off hot blocks and slices `<= 14 B` inline `SmallStr`/`SmallBytes` values directly in 112-bit register lanes with zero heap allocation.
 - **`#113` Lemire `fastmod` + `bv_peephole` + Branchless CMOV Widening:** Replaces hot integer remainders with 2-instruction Lemire `fastmod` (`-26.9%` instructions), 26 Lean-proved `bv_peephole` identities, overflow-elided small-int arithmetic (`-33.7%`), and branchless CMOV lowering.
 - **`#115` Algebraic-Union Tree Reuse Pool (`0` extra heap bytes) & `#owned` Promotion:** Reclaims dead algebraic-union shells into a zero-allocation reuse pool paired with dual-layer OWN/DEMAND Perceus borrow inference and `#owned` promotion.
-- **`#117` Serial `ParBool` Fast Path (`42.53x`) + 64B Cache-Padded `HeartbeatDeque` + Zero-Copy Tiled Wavefront:** Eliminates fork overhead on small/short-circuiting `ParBool` evaluations (`42.53x`), pads `HeartbeatDeque` work-stealing slots to 64-byte cache lines to eliminate false sharing, and dispatches 2D affine recurrences through zero-copy tiled wavefront kernels.
+- **`#117` Serial `ParBool` Fast Path (`42.53x`) + 64B Cache-Padded `HeartbeatDeque` + Zero-Copy Tiled Wavefront:** Eliminates fork overhead on small/short-circuiting `ParBool` evaluations (`42.53x`), pads `HeartbeatDeque` work-stealing slots to 64-byte cache lines, and dispatches 2D affine recurrences through zero-copy tiled wavefront kernels.
+- **Extended Multi-Level `Theta` Unpacking, Inner-Loop LICM & Affine IV Strength Reduction (`f17cb1b`, `3b9c8ec`):** Unpacks deeper loop-carried state and hoists loop-invariant expressions (`6.39x` speedup, `0 B` heap) alongside 2D vector/SLP plans and an RC rollback guard.
+- **Zero-Alloc Constant-Stack Codecs, SWAR & Streaming Strings (`104eb5e`, `14288c4`, `95fbf2f`, `226085a`):** Zero-realloc replay/merkle/persist codecs, safe SWAR text/archive/value codecs with slicing-by-8 CRC32, hoisted length fast paths & SWAR `AsciiOnly` scans with `@cryptosafe` guards, `20.9x` DBSP empty-delta noop, and streaming `StrJoin`/`rope_split_inner` (`7.36x` less heap, `1.9x` faster).
+- **Unique-Owner Container Fast Paths (`a1456e2`):** Specialized `RC == 1` in-place mutation fast paths across `FlatMap`, `PMap`, `PVec`, and `PAM`.
 
 **Architectural Blueprints Powered by UMP & `S0` PE:**
 

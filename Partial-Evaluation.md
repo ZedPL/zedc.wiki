@@ -318,7 +318,10 @@ Zed's partial evaluator obeys five strict invariants verified continuously in CI
 
 ## Further Reading
 
+- [Language Guide](Language-Guide)
 - [Zed Features Catalog](Zed-Features)
+- [Unified Memory Plan](Unified-Memory-Plan)
+- [Verification & Formal Proofs](Verification)
 - [Motivations and Design Philosophy Behind Zed](Motivations-and-Design-Philosophy-Behind-Zed)
 - [Design Philosophy, Goals & Pillars](https://github.com/ZedPL/zedc/blob/main/design/01-philosophy-and-overview/01-design-philosophy.md)
 - [Interleaved Check–PE Compilation DAG, Staging & Totality](https://github.com/ZedPL/zedc/blob/main/design/05-compilation-and-runtime/02-interleaved-check-pe-dag.md)

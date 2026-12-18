@@ -265,7 +265,7 @@ build/cargo/release/zedc --version
 build/cargo/release/zedc info --json
 ```
 
-Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene (**`22/22` Rust crates closed** at `>= 95.00%` unrounded R/F/L coverage prior to Rust retirement), and machine-checked Lean 4 certificate verifier soundness (**`1,255` verified kernel theorems**, `1,255` `#guard_msgs in #print axioms` guards, `1,303` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`, `v4.36.0`; see [Verification](Verification)):
+Verify formatting, strict 22-crate 6-layer acyclic workspace DAG hygiene (**`22/22` Rust crates closed** at `>= 95.00%` unrounded R/F/L coverage prior to Rust retirement), and machine-checked Lean 4 certificate verifier soundness (**`1,327` verified kernel theorems**, `1,327` `#guard_msgs in #print axioms` guards, `1,358` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`, `v4.36.0`; see [Verification](Verification)):
 
 ```bash
 cargo fmt --all -- --check
@@ -396,5 +396,5 @@ To defend permanently against Ken Thompson's *"Reflections on Trusting Trust"* a
 
 - [`docs/CORE_MINIMIZATION_STDLIB_PUSHDOWN.md`](https://github.com/ZedPL/zedc/blob/main/docs/CORE_MINIMIZATION_STDLIB_PUSHDOWN.md) (§9.2 — shrinking ZIR `PrimOp` `129 -> ~52` and pushing `~46,500+` LOC out of the compiler core into `zed/prelude/` and `ZedPL/libzed` via `S0` PE + UMP).
 - [`docs/TWO_AXIS_COMPILER_SPECIALIZATION.md`](https://github.com/ZedPL/zedc/blob/main/docs/TWO_AXIS_COMPILER_SPECIALIZATION.md) (§10.0 — specializing every `zedc` binary along `CompilerBuild = HostSpec × CompilerTargetProfile` with zero `#ifdef` and `0 B` pruned backends/linkers/CLI subsystems).
-- **[Verification](Verification)** — `1,255` zero-trust Lean 4 theorems, `22/22` closed Rust crates, and Waves 1–4 adversarial SMT fuzzing.
+- **[Verification](Verification)** — `1,327` zero-trust Lean 4 theorems, `22/22` closed Rust crates, and Waves 1–7 adversarial SMT fuzzing.
 - **[Tooling & MCP](Tooling-and-MCP)** — 19-tool LSP-backed MCP `2024-11-05` server and `zedc` CLI verification commands.

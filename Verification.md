@@ -1,18 +1,18 @@
 # Formal Verification, Crate Closure & Adversarial SMT Fuzzing
 
-> End-to-end verification architecture of [`ZedPL/zedc`](https://github.com/ZedPL/zedc) (`a1456e29d`): **`1,255` zero-trust Lean 4 theorems**, **`22/22` Rust bootstrap crates closed at `>= 95.00%`**, sealed tiny-TCB certificate replay (`zed-verify`), permanent 4-way differential parity, poisoned-heap `ZED_RT_ASSERT_UNIQUE=1` + Core-0 PMU scaling, and **Waves 1–4 adversarial SMT fuzzing**.
+> End-to-end verification architecture of [`ZedPL/zedc`](https://github.com/ZedPL/zedc) (`7d782618b`): **`1,327` zero-trust Lean 4 theorems**, **`22/22` Rust bootstrap crates closed at `>= 95.00%`**, sealed tiny-TCB certificate replay (`zed-verify`), permanent 4-way differential parity, poisoned-heap `ZED_RT_ASSERT_UNIQUE=1` + Core-0 PMU scaling, and **Waves 1–7 adversarial SMT fuzzing**.
 
 ---
 
-## 1. Zero-Trust Lean 4 Formal Proof Kernel (`1,255` Theorems)
+## 1. Zero-Trust Lean 4 Formal Proof Kernel (`1,327` Theorems)
 
 All core certificate replay rules, optimization soundness laws, UMP memory-model invariants, and ISA-generic `MOp` machine-code lowering proofs are mechanized in [`verify/lean/ZedVerify.lean`](https://github.com/ZedPL/zedc/blob/main/verify/lean/ZedVerify.lean) and audited under **Lean 4 `v4.36.0`** with **`lean --trust=0 -DwarningAsError=true`**:
 
 | Metric (`verify/lean/baseline.lock`) | Verified Value |
 | --- | --- |
-| **Machine-checked theorems** | **`1,255`** |
-| **`#guard_msgs in #print axioms` guards** | **`1,255`** (`100%` axiom-audited; zero `sorryAx`, zero `Lean.ofReduceBool`, zero custom axioms) |
-| **Formal definitions (`def`/`structure`/`inductive`/`abbrev`)** | **`1,303`** |
+| **Machine-checked theorems** | **`1,327`** |
+| **`#guard_msgs in #print axioms` guards** | **`1,327`** (`100%` axiom-audited; zero `sorryAx`, zero `Lean.ofReduceBool`, zero custom axioms) |
+| **Formal definitions (`def`/`structure`/`inductive`/`abbrev`)** | **`1,358`** |
 | **`sorry` / `admit` count** | **`0`** |
 | **Anti-cheating baseline lockfile (`xtask check-lean-gate`)** | `verify/lean/baseline.lock` (SHA-256 locks over theorem, definition, and axiom-guard sets) |
 
@@ -29,6 +29,7 @@ lean --trust=0 -DwarningAsError=true verify/lean/ZedVerify.lean
 - **Wave 10 (`1,039 -> 1,111`, +72 theorems):** `DbspEmptyDeltaMonotonic`, `LineIndexBimapSoundness`, `MutMethodForm23Bisim`, `CrossFnStreamFusion`, `TwoAxisSpecSoundness`, and `StdlibPushdownEquiv`.
 - **Wave 11 (`1,111 -> 1,183`, +72 theorems):** `SwarTextScanSoundness`, `Slicing8Crc32Deflate`, `RecordWithSroaBisim`, `Stage1ConcatLinear`, `CodecGrammarZeroAlloc`, and `SelfhostFixpointWheeler`.
 - **Wave 12 (`1,183 -> 1,255`, +72 theorems):** `InnerLicmAffineIvSr`, `CryptosafeHoistSwarAscii`, `StrSplitJoinStreaming`, `Unroll4TailPerceusRc`, `StaticStrEqRodata`, and `BytesConcatPerceusGrowth`.
+- **Wave 13 (`1,255 -> 1,327`, +72 theorems):** `BiMapInvUfcsFold`, `DirectArrayCollOps`, `FlatMapRobinHoodFast`, `PVecPopPushUnique`, `ThetaUnpackMultiLevel`, and `ZirTextCodecLinear`.
 
 ---
 
@@ -52,7 +53,7 @@ The Rust genesis workspace (`crates/`) is partitioned into a **strictly acyclic 
 
 ## 3. Sealed Tiny-TCB Verifier (`zed-verify`) & 4-Way Differential Parity
 
-- **Architectural Isolation:** `zed-verify` sits at Layer 3 with **zero dependency** on `zed-domains`, `zed-check`, `zed-opt`, `zed-stage`, or `zed-codegen`. It independently replays `LinearCert` (Farkas / Gomory–Chvátal), `BilinearCert`, `FPTaylor` error-bound proofs, 10-constructor `Proof` terms, `MemoryPlanCert`, `RcSpecCert`, `InterprocSroaCert`, `CarrierCodecCert`, and BLAKE3 ZIR hash chains in $`O(|\text{cert}|)`$ time, aborting compilation fail-closed (`VerifyError`) on any mismatch.
+- **Architectural Isolation:** `zed-verify` sits at Layer 3 with **zero dependency** on `zed-domains`, `zed-check`, `zed-opt`, `zed-stage`, or `zed-codegen`. It independently replays `LinearCert` (Farkas / Gomory–Chvátal), `BilinearCert`, `FPTaylor` error-bound proofs, 10-constructor `Proof` terms, `MemoryPlanCert`, `RcSpecCert`, `InterprocSroaCert`, `CarrierCodecCert`, `StreamFuseCert` (`#151`), and BLAKE3 ZIR hash chains in $`O(|\text{cert}|)`$ time, aborting compilation fail-closed (`VerifyError`) on any mismatch.
 - **Permanent 4-Way Differential Oracle:** Every corpus and fuzz program is cross-checked for bit-exact equality across four execution paths:
   1. `zed-kernel` (unoptimized definitional interpreter)
   2. Pre-PE / Pre-opt JIT
@@ -69,9 +70,9 @@ The Rust genesis workspace (`crates/`) is partitioned into a **strictly acyclic 
 
 ---
 
-## 5. Adversarial SMT & 4-Way Differential Fuzzing (Waves 1–4)
+## 5. Adversarial SMT & 4-Way Differential Fuzzing (Waves 1–7)
 
-Beyond built-in `zedc test` (`--trials`, `--distrust`, `--mutate`, `--fault-all`, `--hostile`) and pure-Zed `libzed.fuzz_smt` / `libzed.smt` (see [Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)), `ZedPL/zedc` runs four dedicated adversarial 4-way SMT fuzzer waves:
+Beyond built-in `zedc test` (`--trials`, `--distrust`, `--mutate`, `--fault-all`, `--hostile`) and pure-Zed `libzed.fuzz_smt` / `libzed.smt` (see [Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)), `ZedPL/zedc` runs dedicated adversarial 4-way SMT fuzzer waves:
 
 | Wave | Scope | Programs / Checks |
 | --- | --- | --- |
@@ -79,6 +80,7 @@ Beyond built-in `zedc test` (`--trials`, `--distrust`, `--mutate`, `--fault-all`
 | **Wave 2 (`20c88a8`)** | Optimizer 4-way SMT fuzzer | **132-program** 4-way differential optimizer fuzzer + `BUG-W2-01` regression reproducer |
 | **Wave 3 (`ab3936d`)** | UMP / SROA / BCE / ParFork / Tarjan SMT fuzzer | **160-program** 4-way differential fuzzer targeting UMP elision, nested-record SROA, bounds-check elision, `ParFork`, and Tarjan SCC |
 | **Wave 4 (`4d72ed1`)** | Codec / Protobuf / Grammar / `SmallBytes` SMT fuzzer | **160-program** 4-way differential fuzzer targeting `struct ... grammar`, zero-alloc protobuf/wire codecs, and inline 112-bit `SmallBytes` slicing |
+| **Wave 7 (`20adf6d`)** | SROA / `SmallStr` / `FastMod` / `ScopeStack` SMT fuzzer | **76-program** 4-way differential fuzzer + Core-0 PMU suite (`fuzz_wave7_sroa_smallstr_fastmod_*`) |
 
 ---
 

@@ -1,6 +1,6 @@
 # Tooling & LSP-Backed MCP Server (`zedc`)
 
-> Complete guide to `zedc`'s developer tooling, canonical formatter, checked documentation engine, and the **19-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc) `a1456e29d`.
+> Complete guide to `zedc`'s developer tooling, canonical formatter, checked documentation engine, and the **19-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc) `7d782618b`.
 
 ---
 
@@ -83,6 +83,6 @@ Recent compiler-tooling optimizations (`a4fbb89`) keep interactive LSP, MCP, and
 ## Further Reading
 
 - **[Language Guide](Language-Guide)** — Surface syntax, loop readouts, `inst*.method()`, `BiMap`, `struct ... grammar`, and packed imports.
-- **[Verification](Verification)** — `1,255` Lean 4 theorems, `22/22` closed Rust crates, 4-way differential parity, and adversarial SMT fuzzing.
+- **[Verification](Verification)** — `1,327` Lean 4 theorems, `22/22` closed Rust crates, 4-way differential parity, and adversarial SMT fuzzing.
 - **[Bootstrapping](Bootstrapping)** — Running `zedc` `v0.0.1` across all 6 native targets + `wasm32-wasip1` and verifying the hermetic fixpoint.
 - **[Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)** — Adversarial testing with `zedc test` and pure-Zed `libzed.fuzz_smt` / `libzed.smt`.

@@ -303,4 +303,4 @@ Running `libzed.fuzz_smt` directly against `zedc` and `libzed` itself has caught
 
 ### 5.3 Compiler-Level 4-Way Adversarial SMT Fuzzer Waves (Waves 1–4)
 
-In addition to `libzed.fuzz_smt`, `ZedPL/zedc` runs four continuous 4-way differential SMT fuzzer suites covering UMP-6A (`512` modules + `730` certificate forgeries), Wave 2 (`132`-program optimizer fuzzer + `BUG-W2-01`), Wave 3 (`160`-program UMP/SROA/BCE/`ParFork`/Tarjan fuzzer), and Wave 4 (`160`-program codec/protobuf/grammar/`SmallBytes` fuzzer) — see [Verification](Verification) for full metrics and Lean 4 (`1,255`-theorem) proof coverage.
+In addition to `libzed.fuzz_smt`, `ZedPL/zedc` runs continuous 4-way differential SMT fuzzer suites covering UMP-6A (`512` modules + `730` certificate forgeries), Wave 2 (`132`-program optimizer fuzzer + `BUG-W2-01`), Wave 3 (`160`-program UMP/SROA/BCE/`ParFork`/Tarjan fuzzer), Wave 4 (`160`-program codec/protobuf/grammar/`SmallBytes` fuzzer), and Wave 7 (`76`-program SROA/`SmallStr`/`FastMod` fuzzer + Core-0 PMU suite) — see [Verification](Verification) for full metrics and Lean 4 (`1,327`-theorem) proof coverage.

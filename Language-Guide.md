@@ -1,6 +1,6 @@
 # Zed Language Guide
 
-> Authoritative quick-reference for writing idiomatic, compiler-verified Zed (`DotAssign` canonical syntax, synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc) `a1456e29d`). For the full 7-part specification see [`design/README.md`](https://github.com/ZedPL/zedc/blob/main/design/README.md) and [`design/ZED_AUTHORING_PROMPT.md`](https://github.com/ZedPL/zedc/blob/main/design/ZED_AUTHORING_PROMPT.md).
+> Authoritative quick-reference for writing idiomatic, compiler-verified Zed (`DotAssign` canonical syntax, synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc) `7d782618b`). For the full 7-part specification see [`design/README.md`](https://github.com/ZedPL/zedc/blob/main/design/README.md) and [`design/ZED_AUTHORING_PROMPT.md`](https://github.com/ZedPL/zedc/blob/main/design/ZED_AUTHORING_PROMPT.md).
 
 ---
 
@@ -143,9 +143,19 @@ struct Point { x: int, y: int }
 
 ---
 
+## 7. Collections, `BiMap .inv`, Zero-Alloc `stream_fuse` & Direct-Array Lowering
+
+Idiomatic collection pipelines compile directly to zero-allocation native loops without manual staging:
+
+- **Direct-array collection lowering (`#144`):** Known-`Array` receivers bypass `SeqOrderedValues` -> `PamSeq` copies, giving **`O(1)` `0 B` `first`/`last`**, **`0 B` `fold`**, and **`18.06x` faster `O(N)` `ArrayPush` `flatMap`**.
+- **Multi-stage `stream_fuse` pipelines (`#151`):** Chained push-pull and short-circuiting collection pipelines fuse into single zero-allocation register loops (**`7.07x` speedup**), certified by `zed-verify`'s tiny-TCB `stream_fuse_check`.
+- **`BiMap .inv` & unique-owner containers (`#142`, `#143`, `#145`):** `BiMap .inv` resolves ahead of UFCS shadowing and constant-folds at elaboration time; `FlatMap`/`PMap`/`PVec`/`PAM` take `RC == 1` unique-owner in-place fast paths; and `zed-resolve` uses an `O(1)` undo-trail `ScopeStack` for fast incremental checks.
+
+---
+
 ## Further Reading
 
 - **[Zed Features](Zed-Features)** — Full catalog of Zed's partial evaluation, streaming fusion, numerics, units, AD, and 7 compilation targets.
 - **[Unified Memory Plan](Unified-Memory-Plan)** — How `Theta` SROA, Perceus `RC == 1` reuse, and Law M6 codec fusion execute pure Zed with `0 B` heap.
 - **[Tooling & MCP](Tooling-and-MCP)** — Using `zedc fmt`, `zedc check`, `zedc doc`, and the 19-tool LSP-backed MCP `2024-11-05` server.
-- **[Verification](Verification)** — `1,255` zero-trust Lean 4 theorems, `22/22` closed Rust crates, 4-way differential parity, and adversarial SMT fuzzing.
+- **[Verification](Verification)** — `1,327` zero-trust Lean 4 theorems, `22/22` closed Rust crates, 4-way differential parity, and adversarial SMT fuzzing.

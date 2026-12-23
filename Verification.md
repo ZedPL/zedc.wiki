@@ -1,18 +1,18 @@
 # Formal Verification, Package Closure & Adversarial SMT Fuzzing
 
-> End-to-end verification architecture of [`ZedPL/zedc`](https://github.com/ZedPL/zedc): **`2,146` zero-trust Lean 4 theorems**, pure-Zed anti-cheating `kernel_gate` & `proof_audit`, **`22/22` legacy Rust bootstrap crates closed at `>= 95.00%`** & **`23/23` pure-Zed `zed/backend` packages sealed at `>= 95%`**, sealed tiny-TCB certificate replay (`zed-verify` + `verify/pipeline_full`), concrete post-link stack-depth verification, binary FFI `.init_array` static-constructor bans, VOPR fault simulation (`zedc sim`), permanent 4-way differential parity, deterministic `jobs=1 == jobs=N` SHA-256 parallel builds, poisoned-heap `ZED_RT_ASSERT_UNIQUE=1` + Core-0 PMU scaling, and **Waves 1–7 adversarial SMT fuzzing**.
+> End-to-end verification architecture of [`ZedPL/zedc`](https://github.com/ZedPL/zedc): **`2,188` zero-trust Lean 4 theorems** (`2,188/2,188` axiom-guarded), pure-Zed anti-cheating `kernel_gate` & `proof_audit`, **`22/22` legacy Rust bootstrap packages closed at `>= 95.00%`** & **`23/23` pure-Zed `zed/backend` packages sealed at `>= 95%`**, sealed tiny-TCB certificate replay (`zed-verify` + `verify/pipeline_full`), concrete post-link stack-depth verification, binary FFI `.init_array` static-constructor bans, VOPR fault simulation (`zedc sim`), permanent 4-way differential parity, deterministic `jobs=1 == jobs=N` SHA-256 parallel builds, poisoned-heap `ZED_RT_ASSERT_UNIQUE=1` + Core-0 PMU scaling, and **Waves 1–7 adversarial SMT fuzzing**.
 
 ---
 
-## 1. Zero-Trust Lean 4 Formal Proof Kernel (`2,146` Theorems) & Anti-Cheating `kernel_gate`
+## 1. Zero-Trust Lean 4 Formal Proof Kernel (`2,188` Theorems) & Anti-Cheating `kernel_gate`
 
-All core certificate replay rules, optimization soundness laws, UMP memory-model invariants, boundary-only NaN canonicalization proofs, and ISA-generic `MOp` machine-code lowering proofs are mechanized in [`verify/lean/ZedVerify.lean`](https://github.com/ZedPL/zedc/blob/main/verify/lean/ZedVerify.lean) and audited under **Lean 4 `v4.36.0`** with **`lean --trust=0 -DwarningAsError=true`**:
+All core certificate replay rules, optimization soundness laws, UMP memory-model invariants, `@sentinel` / `OutcomeDisjointRestitution` & bounded `byte_at`/`char_at` totality proofs, boundary-only NaN canonicalization proofs, and ISA-generic `MOp` machine-code lowering proofs are mechanized in [`verify/lean/ZedVerify.lean`](https://github.com/ZedPL/zedc/blob/main/verify/lean/ZedVerify.lean) and audited under **Lean 4 `v4.36.0`** with **`lean --trust=0 -DwarningAsError=true`**:
 
 | Metric (`verify/lean/baseline.lock`) | Verified Value |
 | --- | --- |
-| **Machine-checked theorems** | **`2,146`** |
-| **`#guard_msgs in #print axioms` guards** | **`1,879`** (zero `sorryAx`, zero `Lean.ofReduceBool`, zero custom axioms) |
-| **Formal definitions (`def`/`structure`/`inductive`/`abbrev`)** | **`2,169`** |
+| **Machine-checked theorems** | **`2,188`** |
+| **`#guard_msgs in #print axioms` guards** | **`2,188`** (`100%` axiom-guarded; zero `sorryAx`, zero `Lean.ofReduceBool`, zero custom axioms) |
+| **Formal definitions (`def`/`structure`/`inductive`/`abbrev`)** | **`2,238`** |
 | **`sorry` / `admit` count** | **`0`** |
 | **Anti-cheating baseline lockfile (`zedc kernel-gate` / `xtask check-lean-gate`)** | `verify/lean/baseline.lock` (SHA-256 locks over theorem, definition, and axiom-guard sets) |
 
@@ -39,7 +39,7 @@ To guarantee proof files can never silently weaken theorems, drop definitions, o
 - **Core Certificate Replay & Type/IR Semantics:** Farkas / Gomory–Chvátal linear replay, `verifyTraceOrderCert`, `verifyBilinearCert` exact-integer bilinear contractions, `verifyProofArtifact` container/interface-pinned reuse invariants, Scope Graph & Per-Symbol Cutoff, `DbspBilinear`, `MOpLayer` + `@cryptosafe` DOIT/DIT/`Zkt` trace-obliviousness + `MopUnmodeledCrypto`, `SingleElseSemantics`, `LrMemoGen`, `Float15Overflow`, `TiledWavefront`, and `x64_full`/`arm64_full` encoder, displacement, bounds-guard, pow2-rem, and `RFLAGS`/`NZCV` `CMOV`/`CCMP` laws.
 - **UMP & Waves 5–8 (`<= 955`):** `UnifiedMemoryPlan` (`Part 1–3`), `MemoryPlanStack`, `DropResidualMask`, `GammaTupleSplitTree`, `InterprocSroa`, `CarrierCodecFusion`, `BuffaCodecLaws`, `OutcomeDisjointRestitution`, `SmallBytesRegPack`, `StrictIeeeUnroll4`, `FlatSlabBorrowedRetain`, `WaveP2bFlatMutBce`, `HwFloorCeilTrunc`, `AdStrictIeeeCse`, `BiMapInvolutionSubtype`, `LoopRecordSroa`, `UmpRecordTreeReuse`, `DualLayerOwnDemandBorrow`, `LivePatchEpochBatch`, and `MlPushdownFusion`.
 - **Waves 9–13 (`955 -> 1,327`):** `NestedRecordThetaSroa`, `InlineSmallStrSliceSplit`, `LemireFastModCmov`, `MlirRuntimeBoundsCap`, `UnionReuseOwnedPromotion`, `HeartbeatDequeWavefront`, `IntDomainHullSpanUnion`, `DbspEmptyDeltaMonotonic`, `LineIndexBimapSoundness`, `MutMethodForm23Bisim`, `CrossFnStreamFusion`, `TwoAxisSpecSoundness`, `StdlibPushdownEquiv`, `SwarTextScanSoundness`, `Slicing8Crc32Deflate`, `RecordWithSroaBisim`, `Stage1ConcatLinear`, `CodecGrammarZeroAlloc`, `SelfhostFixpointWheeler`, `InnerLicmAffineIvSr`, `CryptosafeHoistSwarAscii`, `StrSplitJoinStreaming`, `Unroll4TailPerceusRc`, `StaticStrEqRodata`, `BytesConcatPerceusGrowth`, `BiMapInvUfcsFold`, `DirectArrayCollOps`, `FlatMapRobinHoodFast`, `PVecPopPushUnique`, `ThetaUnpackMultiLevel`, and `ZirTextCodecLinear`.
-- **Waves 14+ (`1,327 -> 2,146`, +819 theorems):** `F64NanCanonSinkSound` (boundary-only NaN canonicalization), `LoopBoundsElimForm23Sound`, `BoundedInlinerColdGuardSound`, `Int64OverflowElisionSound`, `DomRecordLenCseHoistSound`, `OnlineCarrierFuseSound`, `BvPeepholeSound`, `CrossReprTryReuseSound`, `NestedLoopSroaSound`, `CodecFuseElseSound`, `ThetaLicmFloatSound`, `KeyedGraphBacklinksSound`, `QsbrEpochGraceSound`, `BigintDirectLimbSound`, `NicheSlabAndMcuFixedSound`, `FlatSlabBucketReuseSound`, `CombinedCertLocalRc`, `SsaThetaElseHandleSound`, `CrossProcBorrowSound`, `ConstMapTupleKey`, `DeadElseCowBounds`, `FastLoop2dHeaderShift`, `InlineSmallGammaFastmath`, `SmallArraySroaSound`, `SsaSlpStrictIeeeF64`, and `Ump8CarrierCodecFuse`.
+- **Waves 14+ (`1,327 -> 2,188`, +861 theorems):** `SentinelRestitutionSound` (`@sentinel` & `OutcomeDisjointRestitution`), `StrByteCharTotalitySound` (bounded `byte_at`/`char_at` totality), `F64NanCanonSinkSound` (boundary-only NaN canonicalization), `LoopBoundsElimForm23Sound`, `BoundedInlinerColdGuardSound`, `Int64OverflowElisionSound`, `DomRecordLenCseHoistSound`, `OnlineCarrierFuseSound`, `BvPeepholeSound`, `CrossReprTryReuseSound`, `NestedLoopSroaSound`, `CodecFuseElseSound`, `ThetaLicmFloatSound`, `KeyedGraphBacklinksSound`, `QsbrEpochGraceSound`, `BigintDirectLimbSound`, `NicheSlabAndMcuFixedSound`, `FlatSlabBucketReuseSound`, `CombinedCertLocalRc`, `SsaThetaElseHandleSound`, `CrossProcBorrowSound`, `ConstMapTupleKey`, `DeadElseCowBounds`, `FastLoop2dHeaderShift`, `InlineSmallGammaFastmath`, `SmallArraySroaSound`, `SsaSlpStrictIeeeF64`, and `Ump8CarrierCodecFuse`.
 
 ---
 
@@ -52,11 +52,11 @@ To guarantee proof files can never silently weaken theorems, drop definitions, o
 
 ---
 
-## 3. Package Closure: `22/22` Legacy Rust Bootstrap Crates & Sealed Pure-Zed Packages (`>= 95.00%`)
+## 3. Package Closure: `22/22` Legacy Rust Bootstrap Packages & Sealed Pure-Zed Packages (`>= 95.00%`)
 
 The legacy Rust bootstrap workspace (`crates/`) and its 1-to-1 pure-Zed compiler mirror (`zed/selfhost/` + `zed/backend/`) are partitioned into a **strictly acyclic 6-layer DAG** enforced mechanically by `xtask check-dag`:
 
-| Layer | Compiler Packages (Legacy Rust Bootstrap Crates) | Role |
+| Layer | Compiler Packages (Legacy Rust Bootstrap Packages) | Role |
 | --- | --- | --- |
 | **Layer 0** | `span`, `intern`, `hash`, `num`, `diag`, `ds` (`zed-span`..`zed-ds`) | Zero-dependency foundation primitives |
 | **Layer 1** | `syntax`, `kernel`, `domains` (`zed-syntax`, `zed-kernel`, `zed-domains`) | Grammar/AST, 7-generator definitional kernel, 12 polynomial abstract domains |
@@ -65,7 +65,7 @@ The legacy Rust bootstrap workspace (`crates/`) and its 1-to-1 pure-Zed compiler
 | **Layer 4** | `rt`, `codegen`, `driver`, `zedc` (`zed-rt`, `zed-codegen`, `zed-driver`, `zedc`) | Standalone Perceus runtime, 3-tier codegen, compilation driver, CLI/LSP/MCP |
 | **Layer 5** | `benchkit`, `xtask` (`zed-benchkit`, `xtask`) | Core-0 hardware-PMU scaling harness & workspace hygiene gates |
 
-- **`22/22` legacy Rust bootstrap crates closed:** Every production file across all 22 legacy Rust bootstrap crates meets **`>= 95.00%` unrounded Regions, Functions, and Lines coverage** under consolidated `--all-features` `cargo llvm-cov`, `#![forbid(unsafe_code)]` where safe, zero `unwrap()`/`expect()`/`panic!()` on untrusted input, `<= 500` LOC/file, and `<= 80` LOC per production function.
+- **`22/22` legacy Rust bootstrap packages closed:** Every production file across all 22 legacy Rust bootstrap packages meets **`>= 95.00%` unrounded Regions, Functions, and Lines coverage** under consolidated `--all-features` `cargo llvm-cov`, `#![forbid(unsafe_code)]` where safe, zero `unwrap()`/`expect()`/`panic!()` on untrusted input, `<= 500` LOC/file, and `<= 80` LOC per production function.
 - **Pure-Zed Package Closure (`zed/backend/` & `zed/selfhost/`):** All **`23/23` `zed/backend` packages** (including 3-tier unified-ABI x86-64/ARM64 codegen + Rideau–Leroy `check_alloc`/`arm64_validate_alloc` + `stack_and_frames`) and sealed `zed/selfhost` packages (`diag`, `intern`, `num`, `ds`, `resolve`, `types`, `syntax`, `check`, `verify`, `driver`, `rt`, `stage`, `opt`, `zir`, `codegen`, `zedc`, plus `0/5,861` `check-zero-panic` violations repo-wide) enforce strict zero-exclude **`>= 95%` real function/branch coverage**, `0` shadow tests, `0` warnings, $`O(n)`$ string joins (`[Utf8String]` + `.concat(sep)`), and `RC == 1` in-place reuse.
 
 ---

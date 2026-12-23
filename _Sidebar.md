@@ -7,9 +7,9 @@
 - **[4. Partial Evaluation](Partial-Evaluation)**
 - **[5. Unified Memory Plan](Unified-Memory-Plan)**
 - **[6. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
-- **[7. Tooling, AST Search & MCP](Tooling-and-MCP)**
+- **[7. Tooling, `zedi`/`zedsh`, AST Search & MCP](Tooling-and-MCP)**
 - **[8. Verification & Formal Proofs](Verification)**
-- **[9. Bootstrapping & Parallel Builds (`v0.0.1`)](Bootstrapping)**
+- **[9. Installing & Bootstrapping (`v0.0.1`)](Bootstrapping)**
 - **[10. Fuzzing, VOPR & Concolic Testing](Fuzzing-and-Concolic-Testing)**
 
 ---

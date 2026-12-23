@@ -185,12 +185,30 @@ Idiomatic collection pipelines compile directly to zero-allocation native loops 
 
 ---
 
-## 8. Whole-Codebase Typed AST Search & Idiom Audits (`zedc query --ast-match`)
+## 8. Shell Pipelines (`with prop: val`), `zedi`/`zedsh` Scripts & Unix-Structured Paths
+
+Zed scripts execute natively via **`zedi`** ("Jedi" — JIT default, `--interp` pure interpreter, `zedi -e '<expr>'`, interactive REPL, `#!/usr/bin/env zedi`) or **`zedsh`** (`zedsh -c '<code>'`, `#!/usr/bin/env zedsh`, interactive shell). External commands and pipelines use explicit `with prop: val` routing so `stderr`, exit codes, and arguments never fail silently or word-split:
+
+- **Single-stream `|` pipelines & `with stderr:`:** Bare `` `cmd1` | `cmd2` `` is rejected (`E_PIPE_UNHANDLED_STDERR`) until `stderr` is routed via `with stderr: #drop | #merge | m.stderr | fs["e.log"] | fs["e.log"]::append | => errVar` (plus `with cwd:`, `with env:`, `with timeout:`, `with bytes: true`, `with exit: #capture`), paired with rightward `=>` bindings/sinks.
+- **Universal Unix-structured paths (including Windows):** All Zed filesystem paths use `/` separators — on Windows hosts, `rt/win_path` transparently translates `/c/Users/alice/app.zed` ↔ `\\?\C:\Users\alice\app.zed` and UNC `//srv/sh/a.zed` ↔ `\\?\UNC\srv\sh\a.zed`.
+
+```zed
+#!/usr/bin/env zedi
+// Multi-stage pipeline with explicit `with prop: val` routing and `=>` sinks.
+`rg`["WARN", "src/"] with stderr: => rg_err
+  | `sort` with stderr: m.stderr
+  | `uniq`["-c"] with stderr: #drop
+  => summary;
+```
+
+---
+
+## 9. Whole-Codebase Typed AST Search & Idiom Audits (`zedc query --ast-match`)
 
 Instead of brittle regex greps, Zed provides a two-phase $`O(N \log N)`$ whole-codebase structural AST and type-signature matcher shared identically across CLI (`zedc query --ast-match` / `--sig-match`), MCP (`lsp_ast_match`), and LSP (`zed/astSearch`):
 
-- **Conflict-free typed metavariables (`${var:kind}` / `$var`):** Plain `$var` matches any node in its host position; typed, optional, and variadic slots use self-delimited `${var:kind}` (`${tag:atom}`, `${p:ident}`, `${g:expr?}`, `${...args{1..=3}}`) so `:` never collides with Zed's `x: Type`, named arguments, or `with prop: val` syntax.
-- **Strict `$` uniqueness & `where` relations:** Every named `$` symbol must be unique (`E_PAT_DUPLICATE_SYMBOL`) so results map each `$symbol` 1-to-1 to exact `CaptureRecord` spans and inferred types; express cross-slot equality or subtyping explicitly in `--where-json` (`same_symbol`, `same_def`, `same_ast`, `same_type`, `subtype`, `disjoint_type`, `overlaps_type`).
+- **Conflict-free typed metavariables (`${var:kind}` / `$var`):** Plain `$var` matches any node in its host position; typed, optional, and variadic slots use self-delimited `${var:kind}` (`${tag:atom}`, `${p:ident}`, `${g:expr?}`, `${...args{1..=3}}`) so `:` never collides with Zed's `x: Type`, named arguments, or `with prop: val` syntax (bare `$var:kind` is parsed as slot `$var` plus Zed token `:`).
+- **Strict `$` uniqueness & `where` relations:** Every named `$` symbol must be unique (`E_PAT_DUPLICATE_SYMBOL`) so results map each `$symbol` 1-to-1 to exact `CaptureRecord` spans and inferred types (`$symbol -> CaptureRecord` JSON span map); express cross-slot equality or subtyping explicitly in `--where-json` (`same_symbol`, `same_def`, `same_ast`, `same_type`, `subtype`, `disjoint_type`, `overlaps_type`).
 
 ```bash
 # Find unannotated in-domain sentinel `else` arms missing @sentinel
@@ -212,7 +230,7 @@ zedc audit --idioms --dot-assign --json .
 
 ## Further Reading
 
-- **[Zed Features](Zed-Features)** — Full catalog of Zed's partial evaluation, streaming fusion, numerics, units, AD, and 7 compilation targets.
+- **[Zed Features](Zed-Features)** — Full catalog of Zed's 3 binaries (`zedc`, `zedi`, `zedsh`), 15 installation channels, partial evaluation, streaming fusion, numerics, units, AD, and Cross-OS × Cross-ISA targets.
 - **[Unified Memory Plan](Unified-Memory-Plan)** — How `Theta` SROA, Perceus `RC == 1` reuse, `OutcomeDisjointRestitution`, and Law M6 codec fusion execute pure Zed with `0 B` heap.
-- **[Tooling & MCP](Tooling-and-MCP)** — Using `zedc fmt`, `zedc check`, `zedc doc`, `zedc query --ast-match`, `zedc opt-audit`, `zedc proof --audit`, `zedc cache`, RP-DAG incremental LSP, and the **20-tool** LSP-backed MCP `2024-11-05` server.
-- **[Verification](Verification)** — **`2,146` zero-trust Lean 4 theorems**, `22/22` closed legacy Rust bootstrap crates, `23/23` sealed pure-Zed backend packages, 4-way differential parity, and adversarial SMT fuzzing.
+- **[Tooling & MCP](Tooling-and-MCP)** — Using `zedc fmt`, `zedc check`, `zedc doc`, `zedc query --ast-match`, `zedc opt-audit`, `zedc proof --audit`, `zedc cache`, `zedi`, `zedsh`, RP-DAG incremental LSP, and the **20-tool** LSP-backed MCP `2024-11-05` server.
+- **[Verification](Verification)** — **`2,188` zero-trust Lean 4 theorems** (`2,188/2,188` axiom guards), `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, 4-way differential parity, and adversarial SMT fuzzing.

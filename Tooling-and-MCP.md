@@ -1,6 +1,27 @@
-# Tooling, AST Structural Search, RP-DAG LSP & MCP Server (`zedc`)
+# Tooling, Three Binaries (`zedc`/`zedi`/`zedsh`), AST Search, RP-DAG LSP & MCP
 
-> Complete guide to `zedc`'s developer tooling, whole-codebase typed AST & type-signature search (`zedc query --ast-match`), native RP-DAG incremental LSP file watcher + dirty-cone AST splicer, global bounded-LRU build cache (`zedc cache`), optimizer fallback & proof-trust auditors (`zedc opt-audit`, `zedc proof --audit`, `zedc kernel-gate`), and the **20-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc).
+> Complete guide to the **`zedpl`** toolchain (**`zedc`** compiler/LSP/MCP, **`zedi`** "Jedi" interpreter/JIT/REPL, **`zedsh`** shell) across **15 cross-platform installation channels**, whole-codebase typed AST & type-signature search (`zedc query --ast-match`), native RP-DAG incremental LSP file watcher + dirty-cone AST splicer, global bounded-LRU build cache (`zedc cache`), optimizer fallback & proof-trust auditors (`zedc opt-audit`, `zedc proof --audit`, `zedc kernel-gate`), VS Code extension (`zedpl.zed-language-server`), and the **20-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc).
+
+---
+
+## 0. Three Binaries (`zedc`, `zedi`, `zedsh`) & Quick Install
+
+Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Windows Authenticode signed, SLSA provenance) installs three binaries:
+
+- **`zedc`** — compiler, formatter (`fmt`), test/bench/cover/sim, AST search (`query --ast-match`), proof/cache/opt-audit tools, LSP (`zedc lsp`), and 20-tool MCP server (`zedc mcp`).
+- **`zedi`** (*"Jedi"*) — standalone interpreter, JIT script runner, and interactive REPL: `zedi` (REPL), `zedi <script.zed> [args...]` (fast JIT default; `--interp` pure ZIR interpreter), `zedi -e '<expr>'`, `zedi -` (stdin), and `#!/usr/bin/env zedi` shebangs.
+- **`zedsh`** — interactive & scripting shell (`zedsh`, `zedsh -c '<code>'`, `zedsh <script.zed>`, `#!/usr/bin/env zedsh`, `-l`/`--login` `/etc/shells` support) featuring single-stream `|` pipelines with explicit `with prop: val` / `with stderr:` routing and `=>` sinks, plus Unix-structured paths (`/c/...`, `//srv/sh/...`) even on Windows.
+
+```bash
+# Linux / macOS (SHA-256 verified)          # Windows PowerShell (SHA-256 verified)
+curl -fsSL https://zedpl.org/install.sh | sh  # irm https://zedpl.org/install.ps1 | iex
+
+# Package managers (full 15-channel table in Zed-Features & Bootstrapping):
+brew install zedpl/tap/zedpl                  # Homebrew (macOS / Linux)
+winget install ZedPL.Zed                      # WinGet (Windows) | scoop / choco / AUR / COPR / .deb / .rpm
+npm install -g @zedpl/cli                     # npm | uv tool install zedpl (PyPI) | nix profile install github:ZedPL/zedc
+code --install-extension zedpl.zed-language-server  # VS Code Marketplace (publisher: zedpl) & Open VSX
+```
 
 ---
 
@@ -53,7 +74,7 @@ zedc mcp
 
 Specified normatively in [`design/06-tooling-and-architecture/06-ast-pattern-and-type-signature-matching.md`](https://github.com/ZedPL/zedc/blob/main/design/06-tooling-and-architecture/06-ast-pattern-and-type-signature-matching.md) and shared identically across CLI (`zedc query --ast-match` / `--sig-match`), MCP (`lsp_ast_match`), and LSP (`zed/astSearch`, mirrored in pure Zed `zed/selfhost/driver/ast_match/`), Zed's structural search engine executes in two phases in $`O(N \log N)`$ workspace time:
 
-1. **Conflict-free self-delimited `${var:kind}` metavariables:** Plain `$var` matches any node in its host position; kind-constrained, optional, and variadic slots use self-delimited `${var:kind}` (`${tag:atom}`, `${p:ident}`, `${op:cmp}`, `${g:expr?}`, `${...args{1..=3}}`, `${x:ident}'`, `.${f:ident}`) so `:`, `{`, `?`, and `...` never collide with Zed's `x: Type`, named arguments, `with prop: val`, `?.`, or spread syntax (`E_PAT_UNBRACED_MODIFIER`).
+1. **Conflict-free self-delimited `${var:kind}` metavariables:** Plain `$var` matches any node in its host position; kind-constrained, optional, and variadic slots use self-delimited `${var:kind}` (`${tag:atom}`, `${p:ident}`, `${op:cmp}`, `${g:expr?}`, `${...args{1..=3}}`, `${x:ident}'`, `.${f:ident}`) so `:`, `{`, `?`, and `...` never collide with Zed's `x: Type`, named arguments, `with prop: val`, `?.`, or spread syntax (bare `$var:kind` parses as slot `$var` followed by Zed token `:`, and unbraced `{`/`?`/`*`/`+` modifiers fail closed with `E_PAT_UNBRACED_MODIFIER`).
 2. **All 11 grammar entry roots & strict `$` uniqueness:** Patterns compile across every production of `syntax.peg` (`expr`, `stmt`, `stmts`, `decl`, `type`, `pat`, `arm`, `else_arm`, `annot`, `unit`, `signature`, with deterministic `"auto"` root inference). Every named `$` symbol must be globally unique (`E_PAT_DUPLICATE_SYMBOL`; `$match` is reserved for the root hit) so every result maps `$symbol -> CaptureRecord` (`file`, `line`, `col`, `char_offset`, `byte_offset`, `lsp_range`, `span`, `ast_kind`, `inferred_type`, `def_location`, `file_hash`) cleanly into `patch_apply` or LSP navigation.
 3. **Two-phase $`O(N \log N)`$ execution & `where` predicates:**
    - **Phase 1 (Zero type-checking):** Pre-filters `.zed` files with a single-pass lexical `StructuralFingerprint` scan and runs a stackless iterative AST matcher over BLAKE3-cached `AstArena` + `LineIndex` structures, checking `SlotKind`, `in`/`not_in`/`regex`, `has_annot`/`lacks_annot`, and Phase-1 `where` relations (`same_symbol`, `same_ast`).
@@ -89,8 +110,8 @@ The pure-Zed AST idiom refactoring engine (`zed/selfhost/zedc/ast_idiom_audit/`)
 
 Instead of bespoke ad-hoc editor caches, Zed's pure-Zed incremental LSP engine (`zed/selfhost/zedc/lsp_rp_watcher/`) wires workspace updates directly onto Zed's Reactive Programming (RP) DAG:
 
-- **Input Partitioning (`input_partition.zed`):** Separates immutable `StaticInputs` (prelude hash, syntax mode, strictness) from live dynamic `WaveEvent`s (file edits, saves, creates, deletes) with exact no-op delta detection.
-- **Cycle-Safe Topological Dirty-Cone Closure (`dirty_cone.zed`):** Tracks `forward_deps` and `reverse_deps` in a canonical `DepGraph`, computes the exact topological reverse-dependency cone (`compute_dirty_cone`), and halts downstream propagation immediately via **export-signature early cutoff** whenever a changed unit's public signature hash matches its cached signature hash.
+- **Input Partitioning (`input_partition.zed`):** Separates immutable `StaticInputs` (prelude hash, syntax mode, strictness) from live dynamic `WaveEvent`s (`#disk` files and `#overlay` editor buffers), hashing per-wave inputs so **unchanged dynamic inputs incur zero recomputation** while **changed dynamic inputs** seed the minimal dirty roots.
+- **Cycle-Safe Topological Dirty-Cone Transitive Closure (`dirty_cone.zed`):** Tracks `forward_deps` and `reverse_deps` in a canonical `DepGraph`, computes the exact topological reverse-dependency **dirty-cone transitive closure** (`compute_dirty_cone`) from changed dynamic inputs only, and halts downstream propagation immediately via **export-signature early cutoff** whenever a changed unit's public signature hash matches its cached signature hash.
 - **Minimal AST/Symbol Splicing (`ast_splicer.zed`):** Recompiles **only** surviving dirty units in topological order, splices updated per-unit `UnitAstSlice`s into the live `LspModel` and `symbol_index` without touching unchanged units, and emits exact `SpliceTelemetry` (`unchanged_reused`, `dirty_recompiled`, `early_cutoffs`, `spliced_units`, `removed_units`).
 - **Outline-First Body-Skipping Incremental Parser (`zed/selfhost/syntax/outline_inc/`):** Scans top-level declarations in one linear pass without building a full AST or token stream for skipped bodies, tracking comment-/whitespace-immune `sig_hash`, raw `body_hash`, and item-relative spans so body-only edits stay sub-100 ms.
 
@@ -131,6 +152,6 @@ Every `zedc` command supports deterministic JSON output (`--json`) and enforces 
 ## Further Reading
 
 - **[Language Guide](Language-Guide)** — Surface syntax, explicit `@sentinel` discipline, statically total `byte_at`/`char_at`, `inst*.method()`, `BiMap`, `struct ... grammar`, and packed imports.
-- **[Verification](Verification)** — **`2,146` Lean 4 theorems**, pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap crates, `23/23` sealed pure-Zed backend packages, 4-way differential parity, and adversarial SMT fuzzing.
+- **[Verification](Verification)** — **`2,188` Lean 4 theorems** (`2,188/2,188` axiom guards), pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, 4-way differential parity, and adversarial SMT fuzzing.
 - **[Bootstrapping](Bootstrapping)** — Running `zedc` `v0.0.1` across all 6 native targets + `wasm32-wasip1`, deterministic parallel builds, and verifying the hermetic fixpoint.
 - **[Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)** — Adversarial testing with `zedc test`, VOPR `zedc sim`, and pure-Zed `libzed.fuzz_smt` / `libzed.smt`.

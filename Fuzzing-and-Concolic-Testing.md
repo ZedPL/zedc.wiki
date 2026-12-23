@@ -2,10 +2,11 @@
 
 Zed approaches fuzzing, property testing, and constraint solving from the same foundational premise as the rest of the language: **pure, acyclic dataflow with explicit capabilities (`PortCaps = []`)**. Because fuzz harnesses, taint trackers, mutators, corpus schedulers, shrinkers, and even the SMT solver itself are ordinary pure Zed values with zero ambient randomness or hidden global state, every fuzz campaign is **100% deterministic and bit-for-bit reproducible** across `--interp`, `--opt off`, `--opt release`, stripped `< 1 MB` native AOT binaries, and `wasm32-wasip1`.
 
-Zed provides **two complementary layers** with zero external solver dependencies (no Z3, no C++ FFI, no LibFuzzer runtime):
+Zed provides **three complementary layers** with zero external solver dependencies (no Z3, no C++ FFI, no LibFuzzer runtime):
 
 1. **Built-in Compiler Adversarial Testing (`zedc test`)** — zero-boilerplate property trials (`--trials` / `--seed`), boundary-value probing (`--distrust`), mutation testing (`--mutate`), bounded exhaustive multi-fault exploration (`--fault-all`), and 6 hostile-environment profiles (`--hostile`).
-2. **Pure-Zed Concolic Fuzzing & SMT Libraries (`libzed.fuzz_smt` + `libzed.smt`)** — dynamic byte-taint format inference, generational algebraic/bitvector concolic branch negation, schema-coherent mutation with automatic CRC32/Adler-32/XOR-sum/length recomputation, AFL-style edge-coverage frontier scheduling, `ddmin` / schema-aware 1-minimal shrinking, and a clean-room pure-Zed CDCL SAT + `QF_BV` / `QF_LIA` / `QF_IDL` / `QF_ABV` SMT solver with independently checked LRAT and Farkas proofs.
+2. **Built-in VOPR-Style Deterministic Fault-Injection Simulator (`zedc sim`) & Mockable Signal/EINTR Doubles** — multi-seed chaos testing over `RtPortHost`/`MockPortHost` with a durable-vs-pending torn-write WAL VFS double (`zed/selfhost/rt/vopr_sim/`), event fault bitmasks, strict `live_objects() == 0 && open_resources() == 0` zero-leak verification, `#transactional` vs `#idempotent(key)` durability checking, 1-minimal delta-debugging trace shrinking (`shrink_fault_mask`) with single-command `ZED_SIM_TRACE` reproducers, and value-scoped mockable `SignalPort` + `EINTR`-safe absolute monotonic deadlines (`zed/selfhost/verify/ffi_ctor_and_sig/`).
+3. **Pure-Zed Concolic Fuzzing & SMT Libraries (`libzed.fuzz_smt` + `libzed.smt`)** — dynamic byte-taint format inference, generational algebraic/bitvector concolic branch negation, schema-coherent mutation with automatic CRC32/Adler-32/XOR-sum/length recomputation, AFL-style edge-coverage frontier scheduling, `ddmin` / schema-aware 1-minimal shrinking, and a clean-room pure-Zed CDCL SAT + `QF_BV` / `QF_LIA` / `QF_IDL` / `QF_ABV` SMT solver with independently checked LRAT and Farkas proofs.
 
 - **Standard Library (`libzed.fuzz_smt` & `libzed.smt`):** [`ZedPL/libzed`](https://github.com/ZedPL/libzed)
 - **Companion Wiki Guides:** [Home](Home) · [Zed Features](Zed-Features) · [Partial Evaluation](Partial-Evaluation) · [Bootstrapping](Bootstrapping)
@@ -144,8 +145,7 @@ make_packet(payload: [<b>int</b>]) -&gt; [<b>int</b>] {
   body = <b>loop</b> i {
     <b>initial</b> .out = hdr;
     <b>while</b> i &lt; payload.len;
-    b = payload[i] <b>else</b> <b>#outOfBounds</b> -&gt; 0;
-    out' = out.push(b);
+    out' = out.push(payload[i]);   <i>// statically total under `while i &lt; payload.len`</i>
   }.out;
   crc = crc32_ieee_slice(body, 0, body.len);
   pad = body.push(0).push(0).push(0).push(0);
@@ -260,10 +260,7 @@ demo_smt_certified() -&gt; <b>bool</b> {
   (a4, masked) = bv_bin(a3, <b>#bvAnd</b>, 8, x, mask);
   (a5, root) = bv_bin(a4, <b>#bvEq</b>, 1, masked, want);
   bv_ok = <b>match</b> smt_solve_bv_certified(a5, root, cfg) {
-    <b>#satVerified</b>(model:) -&gt; {
-      xv = model[0] <b>else</b> <b>#outOfBounds</b> -&gt; 0;
-      bitAnd(xv, 15) == 10
-    },
+    <b>#satVerified</b>(model:) -&gt; <b>if</b> model.len &gt; 0 { bitAnd(model[0], 15) == 10 } <b>else</b> { <b>false</b> },
     _ -&gt; <b>false</b>,
   };
 
@@ -284,9 +281,20 @@ demo_smt_certified() -&gt; <b>bool</b> {
 
 ---
 
-## 5. Practical Recipes for Fuzzing Your Own Parsers, Codecs & Compilers
+## 5. VOPR-Style Deterministic Fault-Injection Simulation (`zedc sim`) & Signal/EINTR Doubles
 
-### 5.1 Checklist for Writing a High-Signal Zed Fuzz Harness
+Real distributed, storage, and systems bugs rarely show up on clean happy-path disks or uninterrupted syscalls — they hide behind partial writes, mid-commit power loss, `EINTR` interruptions, and resource leaks on error unwinds. Zed ships a pure-Zed **VOPR-style deterministic fault-injection simulator** (`zed/selfhost/rt/vopr_sim/`, `zed/lib/sim/`, and `RtPortHost`/`MockPortHost`) directly inside the compiler toolchain:
+
+- **Torn-Write Durable-vs-Pending WAL VFS (`wal_vfs.zed`):** Models buffered pending disk writes separately from `fsync`-committed durable state, injecting torn writes, crashes, and partial reads deterministically from a `FaultMask` and PRNG seed (`rng_and_mask.zed`).
+- **Strict Zero-Leak & Durability Oracle (`sim_driver.zed`):** `sim_run_seeds` drives multi-seed chaos campaigns and automatically upgrades any passing scenario to a failure whenever `live_objects != 0 || open_resources != 0`, while checking `#transactional` vs `#idempotent(key)` durability invariants across crash recovery.
+- **1-Minimal Delta-Debugging Trace Shrinker (`shrink_fault_mask`):** Given a failing multi-fault chaos seed, iteratively clears fault bits until every remaining bit is strictly required (`is_one_minimal == true`), emitting a single copy-pasteable shell reproducer command (`ZED_SIM_TRACE=<hex-mask> --seed <N>`).
+- **Mockable `SignalPort` & `EINTR`-Safe Monotonic Deadlines (`zed/selfhost/verify/ffi_ctor_and_sig/signal_deadline.zed`):** Models POSIX signals (`#sigInt`, `#sigTerm`, `#sigHup`, `#sigUsr1`, `#sigUsr2`) as pure value-scoped FIFO delivery queues with zero cross-test global leakage, paired with immutable absolute monotonic deadlines (`deadline_ns = start_ns + timeout_ns`) that never stretch across repeated `EINTR`/`SIGHUP` interruptions.
+
+---
+
+## 6. Practical Recipes for Fuzzing Your Own Parsers, Codecs & Compilers
+
+### 6.1 Checklist for Writing a High-Signal Zed Fuzz Harness
 
 1. **Keep the harness pure (`PortCaps = []`):** Seed `prng_new(seed)` explicitly so every failure is replayable from a single integer seed or byte array — verify with `zedc ports my_fuzz.zed`.
 2. **Start from 1–3 valid seeds + inferred schema:** Run your traced parser once on a valid input, call `infer_fields_from_trace` + `schema_from_inferred`, and attach magic bytes to `#sfMagic` entries so `mutate_coherent` never wastes iterations on bad headers or checksums.
@@ -294,13 +302,13 @@ demo_smt_certified() -&gt; <b>bool</b> {
    - **Codec round-trip:** `decode(encode(x)) == x` and `encode(decode(bytes)) == bytes` for lossless `struct ... grammar` codecs.
    - **6-pass 4-way SMT differential parity:** Execute the same SMT-generated program or workload across `zedc run --interp` (`zed-kernel`), `zedc run --opt off`, `zedc run --opt release`, and a stripped `zedc build --opt release` binary (with `ZED_RT_ASSERT_UNIQUE=1` enabled on UMP passes) — any divergence across the 6-pass differential matrix immediately pinpoints an optimizer or codegen defect.
    - **Bounds & resource guards:** Feed hostile truncated/oversized headers (e.g., crafted 32-byte binary headers claiming huge capacities) to verify fail-closed `#badHeader` / `false` returns with zero OOM or panic.
-4. **Always shrink before filing a regression test:** Pass any failing buffer through `shrink_schema_aware(failing_buf, schema, is_bug)` (or `shrink_ddmin(failing_buf, is_bug)` for unstructured inputs) and commit the resulting 1-minimal byte array as an inline `test { ... }` block.
+4. **Always shrink before filing a regression test:** Pass any failing buffer through `shrink_schema_aware(failing_buf, schema, is_bug)` (or `shrink_ddmin(failing_buf, is_bug)` for unstructured inputs, or `shrink_fault_mask` for VOPR port-fault failures) and commit the resulting 1-minimal reproducer as an inline `test { ... }` block.
 5. **Enforce algorithmic scaling on your parser under fuzzing:** Pair fuzz targets with `bench_*` functions and run `ZED_BENCH_REQUIRE_PMU=1 zedc bench --dot-assign --require-pmu` to catch accidental $`O(n^2)`$ parser slowdowns alongside crashes.
 
-### 5.2 Real Defects Found by Dogfooding `libzed.fuzz_smt`
+### 6.2 Real Defects Found by Dogfooding `libzed.fuzz_smt`
 
 Running `libzed.fuzz_smt` directly against `zedc` and `libzed` itself has caught real high-severity bugs that hand-written unit tests missed — including a 32-byte crafted arena header OOM DoS in C-FFI graph import (now hardened with strict `cap <= buf.len` and upper-cap guards), a grammar printer choice-alternation mismatch, a secret-width shift check edge case under `@cryptosafe`, and backend edge-case arithmetic differential discrepancies (`i64::MIN div (-1)`, arithmetic right-shift vs. logical right-shift, and signed modulo edge cases). Each bug was shrunk to a minimal deterministic test case and added permanently to the regression suite.
 
-### 5.3 Compiler-Level 4-Way Adversarial SMT Fuzzer Waves (Waves 1–4)
+### 6.3 Compiler-Level 4-Way Adversarial SMT Fuzzer Waves (Waves 1–7) & Soundness Mutation Audits
 
-In addition to `libzed.fuzz_smt`, `ZedPL/zedc` runs continuous 4-way differential SMT fuzzer suites covering UMP-6A (`512` modules + `730` certificate forgeries), Wave 2 (`132`-program optimizer fuzzer + `BUG-W2-01`), Wave 3 (`160`-program UMP/SROA/BCE/`ParFork`/Tarjan fuzzer), Wave 4 (`160`-program codec/protobuf/grammar/`SmallBytes` fuzzer), and Wave 7 (`76`-program SROA/`SmallStr`/`FastMod` fuzzer + Core-0 PMU suite) — see [Verification](Verification) for full metrics and Lean 4 (`1,327`-theorem) proof coverage.
+In addition to `libzed.fuzz_smt` and VOPR `zedc sim`, `ZedPL/zedc` runs continuous 4-way differential SMT fuzzer suites covering UMP-6A (`512` modules + `730` certificate forgeries), Wave 2 (`132`-program optimizer fuzzer + `BUG-W2-01`), Wave 3 (`160`-program UMP/SROA/BCE/`ParFork`/Tarjan fuzzer), Wave 4 (`160`-program codec/protobuf/grammar/`SmallBytes` fuzzer), and Wave 7 (`76`-program SROA/`SmallStr`/`FastMod` fuzzer + Core-0 PMU suite), plus the **6-fault soundness mutation ledger** in `zedc proof --audit` (`>= 98.0%` fail-closed kill rate) and the **14-case negative-control tamper suite** in `zedc kernel-gate --self-test` (`14/14` killed fail-closed) — see [Verification](Verification) for full metrics and Lean 4 (**`2,146`-theorem**) proof coverage.

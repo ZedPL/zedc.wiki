@@ -37,10 +37,10 @@ This page argues two things. The sufficiently smart compiler can be built if a l
 6. **Deterministic results.** By default, the same inputs give bit-identical outputs at any core count, floating point included.
 7. **Incremental execution.** When an input changes, only what depends on it is recomputed, and the result is the same as recomputing from scratch.
 
-Goals 1, 2, 4 and 5 were the goals of Flow in 2010, and the 2010 article also described the idea behind goal 3. Goals 6 and 7 came later. As the sections below show, they follow from the same design decision. You can use Zed without knowing any of this theory. Goal 2, for example, means that where an index may fall outside an array, the code must say what to do:
+Goals 1, 2, 4 and 5 were the goals of Flow in 2010, and the 2010 article also described the idea behind goal 3. Goals 6 and 7 came later. As the sections below show, they follow from the same design decision. You can use Zed without knowing any of this theory. Goal 2, for example, means that where an index may fall outside an array, the code must say explicitly what to do — either rewriting to a disjoint domain failure atom (`else #outOfBounds -> #invalidIndex`), guarding the index statically (`if i >= 0 && i < a.len`), or explicitly marking an intentional in-domain default with `@sentinel`:
 
-<pre><code><i>// a[i] may be #outOfBounds and must be handled; here it becomes 0</i>
-x = a[i] <b>else</b> <b>#outOfBounds</b> -&gt; 0;</code></pre>
+<pre><code><i>// a[i] may be #outOfBounds and must be handled; intentional in-domain defaults use @sentinel</i>
+x = a[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> 0;</code></pre>
 
 ## Why functional programs are easier to parallelize than imperative ones
 
@@ -187,8 +187,8 @@ You can also write the histogram with no collection to push to: `words.group(w -
 
 In Zed, a reference to a value is the only thing that orders computation:
 
-<pre><code>lo = xs &gt;&lt; min <b>else</b> <b>#empty</b> -&gt; 0;
-hi = xs &gt;&lt; max <b>else</b> <b>#empty</b> -&gt; 0;
+<pre><code>lo = xs &gt;&lt; min <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0;
+hi = xs &gt;&lt; max <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0;
 <i>// lo and hi have no path between them, so they run in parallel; span waits for both</i>
 span = hi - lo;</code></pre>
 
@@ -278,7 +278,7 @@ Cyclic data, such as a graph with cycles or a doubly linked list, is held in one
 In the function below, `rows` is released at its last read, before `render` runs, though the body has not ended:
 
 <pre><code>pageFor(text: <b>Utf8String</b>) {
-  rows = parse(text) <b>else</b> <b>#parseError</b> -&gt; [];
+  rows = parse(text) <b>else</b> <b>#parseError</b> -&gt; <b><i>@sentinel</i></b> [];
   n = rows.len;         <i>// the last read of rows: it is released here</i>
   render(n)             <i>// rows takes no memory while this runs</i>
 }</code></pre>
@@ -288,7 +288,7 @@ In the function below, `rows` is released at its last read, before `render` runs
 Every value computed inside the program is immutable and can be recomputed from its inputs, so dropping one discards work but loses no state. (One exception: an `unordered` reduction, once read, is recomputed only with the grouping it first used, so it cannot give a second value.) Memory management then becomes a choice, made by the scheduler from the cost model: keep a value, or recompute it from its nearest kept ancestors. One analysis of the graph finds the cheap places to write checkpoints, to cache results, and to split memory into arenas. Below, the second pass needs `hi` from the first, so the two passes cannot be fused into one:
 
 <pre><code>sq = <b>for</b> i <b>in</b> 0..&lt;n { i * i };
-hi = sq &gt;&lt; max <b>else</b> <b>#empty</b> -&gt; 0;
+hi = sq &gt;&lt; max <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0;
 <i>// the scheduler keeps sq for this pass, or recomputes it, by cost</i>
 hits = sq.where(x -&gt; x == hi).count;</code></pre>
 
@@ -298,7 +298,8 @@ hits = sq.where(x -&gt; x == hi).count;</code></pre>
 - **Switching methods by input size, never by racing them.** Where two methods give identical output with different scaling, the compiler can switch between them at the input size where their derived cost formulas cross, never at a size found by timing them, and both sides of the switch are tested. The one exception is an `@equivalent` switch the program writes between two functions proved equal: its switch size may be tuned from timings on each target, and the tuned size is written beside the source, so the build stays reproducible. Zed never runs two different methods at once and takes the first to finish, since then which method ran would depend on timing.
 - **Associativity.** An associative reduction can be split into a tree, `((a + b) + (c + d)) + ((e + f) + (g + h))`, whose subtrees run in parallel. Threads can also fold separate parts of a collection and combine the partial results. A loop can become a parallel scan the same way when the composition of its step functions has a compact form, as for a step that is affine over a semiring such as `(max, +)`.
 - **Commutativity.** A commutative and associative reduction can also combine values in any order, as they arrive. The checker establishes that this is safe by proving the operator's laws, so you do not have to. Where the checker cannot prove them, a reduction that needs them is rejected. A floating-point reduction instead runs on one fixed tree, and `>< op tree` asks for that tree on any type where `op` is total. (Data Parallel Haskell's `foldP` offered a parallel fold in 2010, but the programmer had to guarantee associativity and call a special function.)
-- **Floating point.** Floating-point addition is not associative, so a parallel sum split differently on different core counts can give different results. By default, every floating-point reduction in Zed uses a canonical tree whose shape depends only on the number of values, never on the number of cores, so the result is bit-identical at any core count. The `compensated` policy (Neumaier's compensated summation on the same tree) gives more accuracy for about 1.5 times the cost. `unordered` gives up determinism for speed, and the result's type records that choice.
+- **Floating point & boundary-only NaN canonicalization.** Floating-point addition is not associative, so a parallel sum split differently on different core counts can give different results. By default, every floating-point reduction in Zed uses a canonical tree whose shape depends only on the number of values, never on the number of cores, so the result is bit-identical at any core count. The `compensated` policy (Neumaier's compensated summation on the same tree) gives more accuracy for about 1.5 times the cost. `unordered` gives up determinism for speed, and the result's type records that choice. Likewise, inner-loop float arithmetic stays completely branch-free while every observation or boxing boundary canonicalizes NaN payloads bit-identically to `0x7ff8_0000_0000_0000` (with `--debug-nan-origin` available to trace NaN origins per operation).
+- **Critical-path profiling (`Quartz`) & deterministic parallel compilation.** To eliminate serial Amdahl bottlenecks in parallel programs and inside the compiler itself, Zed ships a pure-Zed **Quartz multi-core critical-path tracer** (`zed/selfhost/rt/quartz_trace/`) computing $`O(n \log n)`$ sweep-line Quartz-normalized wall time (`dt / active_workers`), `alone` vs `busy` attribution, Hollingsworth longest-path DAG critical paths, and Chrome Trace JSON exports. Zed dogfoods deterministic parallelism directly in `zedc` (`ZED_COMPILE_JOBS`): compiling the pure-Zed `stage1_driver` compiler drops to **`2m 18.6s`** with a **`5.09x` codegen `cg.define` speedup** while producing **bit-for-bit identical SHA-256 ELF binaries** at `jobs=1` and `jobs=N`.
 - **Fusion.** Adjacent operations are fused into one loop: `words.map(w -> w.len) >< max` never builds the list of lengths.
 - **Memoization on request.** `@memoized` before a function caches its results by argument. The build fails if two calls with the same arguments could give different results (for example, because the function reads a port). Each memoization table lives in an arena that is freed when the evaluation marked `@memoizationArena` above it ends, or when `main` ends if no such mark is written:
 

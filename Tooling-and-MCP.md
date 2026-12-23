@@ -1,6 +1,6 @@
-# Tooling & LSP-Backed MCP Server (`zedc`)
+# Tooling, AST Structural Search, RP-DAG LSP & MCP Server (`zedc`)
 
-> Complete guide to `zedc`'s developer tooling, canonical formatter, checked documentation engine, and the **19-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc) `7d782618b`.
+> Complete guide to `zedc`'s developer tooling, whole-codebase typed AST & type-signature search (`zedc query --ast-match`), native RP-DAG incremental LSP file watcher + dirty-cone AST splicer, global bounded-LRU build cache (`zedc cache`), optimizer fallback & proof-trust auditors (`zedc opt-audit`, `zedc proof --audit`, `zedc kernel-gate`), and the **20-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc).
 
 ---
 
@@ -12,29 +12,30 @@
 zedc mcp
 ```
 
-### 1.1 The 19 MCP Tools (7 Core + 12 `lsp_*` Semantic Tools)
+### 1.1 The 20 MCP Tools (7 Core + 13 `lsp_*` Semantic Tools)
 
 | Category | Tool Name | Purpose |
 | --- | --- | --- |
 | **Core (7)** | `dev` | Unified check/build/run/test development entrypoint for a workspace or file |
-| **Core (7)** | `explain` | Offline $`O(1)`$ lookup across all **393** cataloged diagnostic codes (`crates/zed-diag/src/diag_catalog*.rs`) |
+| **Core (7)** | `explain` | Offline $`O(1)`$ lookup across all **400** cataloged diagnostic codes (`diag_catalog`) |
 | **Core (7)** | `skills` | Lists and queries embedded compiler authoring skills and domain guidelines |
 | **Core (7)** | `ports` | Audits declared and reachable `PortCaps` capabilities for a module or package |
 | **Core (7)** | `cover` | Static reachability and failure-atom coverage analysis |
 | **Core (7)** | `patch_apply` | Verified, syntax- and type-checked patch application with atomic rollback |
 | **Core (7)** | `skill_prompt` | Serves the full embedded Zed authoring prompt (`design/ZED_AUTHORING_PROMPT.md`) |
-| **LSP (12)** | `lsp_diagnostics` | Compiler-exact diagnostics with spans, severity, codes, and quick-fix hints |
-| **LSP (12)** | `lsp_hover` | Resolved set-theoretic type, facet, unit, effect, and `ZedDoc` hover info |
-| **LSP (12)** | `lsp_definition` | Jump-to-definition across local declarations, imports, and `libzed` modules |
-| **LSP (12)** | `lsp_references` | Workspace-wide exact symbol reference search |
-| **LSP (12)** | `lsp_document_symbols` | Structured outline of declarations, structs, methods, and grammars in a file |
-| **LSP (12)** | `lsp_workspace_symbols` | Cross-workspace symbol search |
-| **LSP (12)** | `lsp_completions` | Type- and scope-aware completion candidates (including UFCS and `#atom` completions) |
-| **LSP (12)** | `lsp_inlay_hints` | Inferred refinement domains, units, ownership modes, and loop readout types |
-| **LSP (12)** | `lsp_code_actions` | Compiler-verified refactors and diagnostic quick fixes |
-| **LSP (12)** | `lsp_rename_preview` | Scope-safe multi-file symbol rename preview before committing edits |
-| **LSP (12)** | `lsp_format` | Zero-drift `CanonFmt(DotAssign)` formatting (`2`-space indent, `<= 110` cols) |
-| **LSP (12)** | `lsp_semantic_tokens` | Exact semantic token stream for syntax highlighting and AST-aware tooling |
+| **LSP (13)** | `lsp_diagnostics` | Compiler-exact diagnostics with spans, severity, codes, and quick-fix hints |
+| **LSP (13)** | `lsp_hover` | Resolved set-theoretic type, facet, unit, effect, and `ZedDoc` hover info |
+| **LSP (13)** | `lsp_definition` | Jump-to-definition across local declarations, imports, and `libzed` packages |
+| **LSP (13)** | `lsp_references` | Workspace-wide exact symbol reference search |
+| **LSP (13)** | `lsp_document_symbols` | Structured outline of declarations, structs, methods, and grammars in a file |
+| **LSP (13)** | `lsp_workspace_symbols` | Cross-workspace symbol search |
+| **LSP (13)** | `lsp_completions` | Type- and scope-aware completion candidates (including UFCS and `#atom` completions) |
+| **LSP (13)** | `lsp_inlay_hints` | Inferred refinement domains, failure atoms (`↑ #atom`), units, ownership modes, `OptFallback` decline notes, and loop readout types |
+| **LSP (13)** | `lsp_code_actions` | Compiler-verified refactors and diagnostic quick fixes |
+| **LSP (13)** | `lsp_rename_preview` | Scope-safe multi-file symbol rename preview before committing edits |
+| **LSP (13)** | `lsp_format` | Zero-drift `CanonFmt(DotAssign)` formatting (`2`-space indent, `<= 110` cols) |
+| **LSP (13)** | `lsp_semantic_tokens` | Exact semantic token stream for syntax highlighting and AST-aware tooling |
+| **LSP (13)** | `lsp_ast_match` | Whole-codebase typed AST pattern & type-signature search backed by LSP custom request `zed/astSearch` (honoring unsaved in-memory LSP buffers) |
 
 ### 1.2 MCP Resources & Prompts
 
@@ -48,41 +49,88 @@ zedc mcp
 
 ---
 
-## 2. Essential `zedc` CLI Commands
+## 2. Whole-Codebase Typed AST & Type-Signature Search (`zedc query --ast-match`, `lsp_ast_match`, `zed/astSearch`)
 
-Every `zedc` command supports deterministic JSON output (`--json`) and enforces `DotAssign` canonical syntax (`--dot-assign`):
+Specified normatively in [`design/06-tooling-and-architecture/06-ast-pattern-and-type-signature-matching.md`](https://github.com/ZedPL/zedc/blob/main/design/06-tooling-and-architecture/06-ast-pattern-and-type-signature-matching.md) and shared identically across CLI (`zedc query --ast-match` / `--sig-match`), MCP (`lsp_ast_match`), and LSP (`zed/astSearch`, mirrored in pure Zed `zed/selfhost/driver/ast_match/`), Zed's structural search engine executes in two phases in $`O(N \log N)`$ workspace time:
+
+1. **Conflict-free self-delimited `${var:kind}` metavariables:** Plain `$var` matches any node in its host position; kind-constrained, optional, and variadic slots use self-delimited `${var:kind}` (`${tag:atom}`, `${p:ident}`, `${op:cmp}`, `${g:expr?}`, `${...args{1..=3}}`, `${x:ident}'`, `.${f:ident}`) so `:`, `{`, `?`, and `...` never collide with Zed's `x: Type`, named arguments, `with prop: val`, `?.`, or spread syntax (`E_PAT_UNBRACED_MODIFIER`).
+2. **All 11 grammar entry roots & strict `$` uniqueness:** Patterns compile across every production of `syntax.peg` (`expr`, `stmt`, `stmts`, `decl`, `type`, `pat`, `arm`, `else_arm`, `annot`, `unit`, `signature`, with deterministic `"auto"` root inference). Every named `$` symbol must be globally unique (`E_PAT_DUPLICATE_SYMBOL`; `$match` is reserved for the root hit) so every result maps `$symbol -> CaptureRecord` (`file`, `line`, `col`, `char_offset`, `byte_offset`, `lsp_range`, `span`, `ast_kind`, `inferred_type`, `def_location`, `file_hash`) cleanly into `patch_apply` or LSP navigation.
+3. **Two-phase $`O(N \log N)`$ execution & `where` predicates:**
+   - **Phase 1 (Zero type-checking):** Pre-filters `.zed` files with a single-pass lexical `StructuralFingerprint` scan and runs a stackless iterative AST matcher over BLAKE3-cached `AstArena` + `LineIndex` structures, checking `SlotKind`, `in`/`not_in`/`regex`, `has_annot`/`lacks_annot`, and Phase-1 `where` relations (`same_symbol`, `same_ast`).
+   - **Phase 2 (Lazy incremental typing on surviving candidates only):** Triggered only when `kind == "signature"`, slot `type`/`pure` filters, Phase-2 `where` predicates (`same_def`, `same_type`, `subtype`, `disjoint_type`, `overlaps_type`, `in_scope_of`), or `include_types`/`include_defs` are requested.
+
+```bash
+# 1. Audit unannotated in-domain sentinel `else` arms missing @sentinel
+zedc query --root . --dot-assign --json \
+  --ast-match '$expr else ${tag:atom} -> $val' \
+  --slots-json '{"$val":{"lacks_annot":["sentinel"]}}' \
+  --where-json '[{"overlaps_type":["$val","$expr"]}]'
+
+# 2. Audit Perceus RC == 2 `.set` CoW fallback traps
+zedc query --root . --dot-assign --json \
+  --ast-match '$recv.set($idx, $val) else #outOfBounds -> $fallback' \
+  --where-json '[{"same_ast":["$recv","$fallback"]}]'
+
+# 3. Audit Utf8String.byte_at identity-unwrap match boilerplate (Phase-2 type-filtered)
+zedc query --root . --dot-assign --json \
+  --ast-match 'match $recv.byte_at($idx) { #outOfBounds -> $def, ${p:ident} -> ${b:ident} }' \
+  --slots-json '{"$recv":{"type":"Utf8String"}}' \
+  --where-json '[{"same_symbol":["$p","$b"]}]'
+
+# 4. Run the pure-Zed 10-rule AST idiom & style hygiene auditor (+ optional safe --fix)
+zedc audit --idioms --dot-assign --json .
+```
+
+The pure-Zed AST idiom refactoring engine (`zed/selfhost/zedc/ast_idiom_audit/`) packages the standard whole-codebase audit rules (`#silentSwallower`, `#rc2CowTrap`, `#verboseIdentityMatch`, `#forbiddenFilterMethod`, `#missingModuleDoc`, `#missingDeclDoc`, `#over500Lines`, `#over110Cols`, `#over80FnLines`, `#flatConstCluster`) with deterministic CLI, JSON, and SARIF output plus safe non-overlapping auto-fix (`--dry-run` / `--fix`).
+
+---
+
+## 3. Native RP-DAG Incremental LSP Watcher, Dirty-Cone AST Splicer & Outline Parser
+
+Instead of bespoke ad-hoc editor caches, Zed's pure-Zed incremental LSP engine (`zed/selfhost/zedc/lsp_rp_watcher/`) wires workspace updates directly onto Zed's Reactive Programming (RP) DAG:
+
+- **Input Partitioning (`input_partition.zed`):** Separates immutable `StaticInputs` (prelude hash, syntax mode, strictness) from live dynamic `WaveEvent`s (file edits, saves, creates, deletes) with exact no-op delta detection.
+- **Cycle-Safe Topological Dirty-Cone Closure (`dirty_cone.zed`):** Tracks `forward_deps` and `reverse_deps` in a canonical `DepGraph`, computes the exact topological reverse-dependency cone (`compute_dirty_cone`), and halts downstream propagation immediately via **export-signature early cutoff** whenever a changed unit's public signature hash matches its cached signature hash.
+- **Minimal AST/Symbol Splicing (`ast_splicer.zed`):** Recompiles **only** surviving dirty units in topological order, splices updated per-unit `UnitAstSlice`s into the live `LspModel` and `symbol_index` without touching unchanged units, and emits exact `SpliceTelemetry` (`unchanged_reused`, `dirty_recompiled`, `early_cutoffs`, `spliced_units`, `removed_units`).
+- **Outline-First Body-Skipping Incremental Parser (`zed/selfhost/syntax/outline_inc/`):** Scans top-level declarations in one linear pass without building a full AST or token stream for skipped bodies, tracking comment-/whitespace-immune `sig_hash`, raw `body_hash`, and item-relative spans so body-only edits stay sub-100 ms.
+
+---
+
+## 4. Essential `zedc` CLI Commands (Including Phase D/E/F Audit & Cache Tools)
+
+Every `zedc` command supports deterministic JSON output (`--json`) and enforces `DotAssign` canonical syntax (`--dot-assign`). The pure-Zed CLI tooling router (`zed/selfhost/zedc/cli_tools_wire/`) wires all core and verification/audit subcommands behind deterministic RFC-8259 JSON (`zedc.cli_tools_wire.v1`) and fail-closed non-zero exit codes:
 
 | Command | Purpose |
 | --- | --- |
 | `zedc fmt <file.zed>` / `zedc fmt --check <file.zed>` | Auto-formats `.zed` files in place (`CanonFmt(DotAssign)`: `2`-space indent, `<= 110` cols, packed consecutive top-level imports, canonical punning `x:`) and verifies structural AST equality before atomic write. |
-| `zedc check --deny-warnings --dot-assign <file.zed>` | Full static type, refinement-domain, facet, taint, `@cryptosafe`, and `W_UNUSED_VALUE` / `W_REDUNDANT_SELF_NEXT_ASSIGN` checking (1 file per call). |
+| `zedc check --deny-warnings --dot-assign <file.zed>` | Full static type, refinement-domain, `@sentinel` (`W_SILENT_SENTINEL` / `W_REDUNDANT_SENTINEL` / `E_MISPLACED_SENTINEL`), facet, taint, `@cryptosafe`, and `W_UNUSED_VALUE` checking. |
 | `zedc doc --test --document-private --strict-links --dot-assign` | Compiles and executes ```` ```zed ```` doctests and enforces zero unresolved `[sym]` cross-links across `//!` and `///` doc comments. |
-| `zedc skill --full [--json]` | Prints the embedded authoring prompt (`zedc.skill.v1`). |
-| `zedc explain --json <CODE>` | Offline $`O(1)`$ lookup across all **393** cataloged diagnostic codes. |
-| `zedc spec <file> --dot-assign --json` | Extracts compiler-verified signatures, effects, capabilities, and contracts (`zedc.spec.v1`). |
-| `zedc context <file> --budget <N> --dot-assign --json` | $`O(V + E)`$ BFS token-budgeted dependency digest (`zedc.context.v1`). |
-| `zedc diff <old> <new> --json --dry-run --dot-assign` | $`\alpha`$-invariant semantic diff with **`capability_escalation`** authority auditing and deterministic external effect-plan preview. |
-| `zedc query <file> --holes --json --dot-assign` | Enumerates every typed `?` hole (`E_TYPED_HOLE`) with expected types, sorted subtype-compatible candidates, and verified repairs. |
-| `zedc test <file> [--distrust] [--hostile] [--fault-all] [--bench --require-pmu]` | Deterministic property trials, boundary probing, 6-profile hostile environment checks, bounded exhaustive multi-fault site exploration, and hardware-PMU scaling. |
-| `zedc bench <file> --require-pmu --dot-assign` | Hardware-PMU `1x -> 8x` scaling gate (Core-0 pinned, `RetiredInstructions` + heap allocation + fail-closed negative controls). |
-| `zedc check-exe <binary> <source-or-zir> --dot-assign --json` | Audits standalone AOT executables (`< 1 MB`, `0` compiler symbols, `0` host RPATHs, `0` RWX segments, `zedc.check_exe.v1`). |
-| `zedc cover` / `zedc live-debug` / `zedc repl` / `zedc lsp` | Static reachability & failure-atom coverage, time-travel `Replay`/`Continue` & `--debug-nan-origin`, interactive multi-line JIT REPL (`MultiLineBuffer`), and stdio LSP server. |
+| `zedc query --ast-match <PAT>` / `--sig-match <SIG>` / `--holes` | Whole-codebase typed AST & type-signature search (`${var:kind}`, `--slots-json`, `--where-json`, `--json`) and typed `?` hole candidate enumeration (`E_TYPED_HOLE`). |
+| `zedc audit --idioms [--fix \| --dry-run] [--sarif \| --json]` | Runs the 10-rule pure-Zed AST idiom and style-hygiene rulepack with optional non-overlapping safe auto-fixes. |
+| `zedc proof --audit <SYMBOL> --no-cache` | **Cache-bypassing transitive trust-closure auditor** (`zed/selfhost/verify/proof_audit/`): ignores `DirtyCone` early-cutoff caches, verifies BLAKE3 `.zedi` & certificate bindings across cycles, prints canonical `PreSpecZir` propositions and every reachable `@assume`, `@foreign`, `zed.manifest` grant, and unverified waiver, and runs the 6-fault planted soundness mutation suite (`>= 98.0%` kill rate). |
+| `zedc kernel-gate [--self-test]` / `zedc proof --kernel-gate` | **Anti-cheating Lean 4 kernel baseline gate** (`zed/selfhost/verify/kernel_gate/`): enforces `verify/lean/baseline.lock` SHA-256 locks, scans all **28 forbidden Lean 4 bypass patterns**, and runs the **14-case automated negative-control tamper self-test suite** (`14/14` killed fail-closed). |
+| `zedc cache` / `zedc cache gc --max-bytes <N>` | Inspects, verifies, and deterministically prunes the **single global content-addressed bounded-LRU build cache** (`$ZED_CACHE_DIR`, `zed/selfhost/driver/global_cache/`): strict `total_bytes <= max_bytes` cap with deterministic `(last_used_tick, key)` eviction, `.zedi` public export-signature early cutoff, and fail-closed corruption invalidation. |
+| `zedc opt-audit [--pass P] [--func F] [--max-fallbacks N] [--strict]` | Audits the structured **`OptFallback` optimizer fallback ledger** (`zed/selfhost/opt/fallback_ledger/`): reports all 11 typed `FallbackLoss` decline classes (`#onePass`, `#unsimplified`, `#partlySimplified`, `#plainFrame`, `#unspecialized`, `#sharedRc`, `#outgrown`, `#calledExternal`, `#boundsDynamic`, `#simdDeclined`, `#fusionDeclined`), hot functions, LSP inlay hints, and CI fallback budgets. |
+| `zedc verify-fixpoint` | Runs the pure-Zed **3-stage hermetic fixpoint (`stage1 -> stage2 == stage3`), Wheeler DDC, and 4-way differential parity + stripped AOT ELF hygiene harness** (`zed/selfhost/zedc/diff_harness/`). |
+| `zedc sim` | Runs the **VOPR-style deterministic fault-injection simulator** (`zed/selfhost/rt/vopr_sim/`) over `RtPortHost`/`MockPortHost` with torn-write WAL VFS, zero-leak oracle (`live_objects == 0 && open_resources == 0`), and 1-minimal trace shrinking. |
+| `zedc explain --json <CODE>` / `zedc skill --full` | Offline $`O(1)`$ lookup across all **400** cataloged diagnostic codes and full embedded authoring prompt (`zedc.skill.v1`). |
+| `zedc spec` / `context` / `diff` / `check-exe` / `bench` | Compiler-verified signatures (`zedc.spec.v1`), $`O(V + E)`$ BFS token-budgeted digests (`zedc.context.v1`), $`\alpha`$-invariant semantic & `capability_escalation` diffs, standalone ELF hygiene audits (`< 1 MB`, `0` compiler symbols, `0` RPATH, `0` RWX), and Core-0 hardware-PMU `1x -> 8x` scaling gates. |
+| `zedc test` / `cover` / `live-debug` / `repl` / `lsp` / `mcp` | Deterministic property/mutation/fault/hostile tests, static reachability coverage, time-travel `Replay`/`Continue` & `--debug-nan-origin`, multi-line JIT REPL, RP-DAG incremental LSP, and 20-tool MCP server. |
 
 ---
 
-## 3. Diagnostic, Span & Benchmark Tooling Performance
+## 5. Compiler-Tooling Performance, Parallelism & Critical-Path Profiling
 
-Recent compiler-tooling optimizations (`a4fbb89`) keep interactive LSP, MCP, and PMU feedback loops fast even on large workspaces:
-
-- **PMU Session Reuse (`4.96x`):** Reuses hardware performance counter file descriptors across repeated Core-0 `zed-benchkit` measurements instead of reopening `perf_event_open` per trial.
-- **`LineIndex` ASCII Block Scan (`1.94x`):** Scans source buffers in wide word-aligned ASCII blocks for $`O(n)`$ line/column indexing in `zed-span` and LSP position translation.
-- **JSON & Text Diagnostic Rendering (`1.66x`) & BiMap Catalog Parity:** Eliminates intermediate allocations in `zed-diag` rendering and verifies 1-to-1 BiMap parity across all 393 diagnostic codes.
+- **Deterministic Multi-Core Compilation (`ZED_COMPILE_JOBS`, `ZED_PROFILE_PHASES`):** Setting `ZED_COMPILE_JOBS=N` scales parsing, middle-end release passes, Perceus RC analysis/verification, and codegen across cores with zero locks and deterministic `0..<n` index ordering — cutting full `stage1_driver` builds to **`2m 18.6s`** (`5.09x` codegen `cg.define` speedup) while guaranteeing **bit-identical SHA-256** ZIR alpha-hashes, DWARF5 `.o` objects, and standalone ELF binaries (`jobs=1 == jobs=N`).
+- **Quartz Multi-Core Critical-Path Tracer (`zed/selfhost/rt/quartz_trace/`):** Computes exact $`O(n \log n)`$ sweep-line Quartz-normalized wall time (`dt / active_workers`), `alone` vs `busy` phase attribution, and $`O((V + E) \log V)`$ Hollingsworth longest weighted critical-path DAG extraction, exporting Chrome Trace JSON for visual bottleneck inspection.
+- **Global Bounded-LRU Build Cache (`$ZED_CACHE_DIR`):** Precompiled embedded prelude and cross-workspace `libzed` packages hit the content-addressed LRU disk cache with `.zedi` interface-hash early cutoff, giving instant warm compiles and $`O(\text{edited\_units})`$ incremental rebuilds.
+- **Span, Diagnostic & PMU Fast Paths:** Core-0 hardware-PMU session reuse (`4.96x`), word-aligned ASCII `LineIndex` scanning (`1.94x`), zero-copy JSON/text diagnostic rendering (`1.66x`), and 1-to-1 BiMap parity across all **400** diagnostic codes.
 
 ---
 
 ## Further Reading
 
-- **[Language Guide](Language-Guide)** — Surface syntax, loop readouts, `inst*.method()`, `BiMap`, `struct ... grammar`, and packed imports.
-- **[Verification](Verification)** — `1,327` Lean 4 theorems, `22/22` closed Rust crates, 4-way differential parity, and adversarial SMT fuzzing.
-- **[Bootstrapping](Bootstrapping)** — Running `zedc` `v0.0.1` across all 6 native targets + `wasm32-wasip1` and verifying the hermetic fixpoint.
-- **[Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)** — Adversarial testing with `zedc test` and pure-Zed `libzed.fuzz_smt` / `libzed.smt`.
+- **[Language Guide](Language-Guide)** — Surface syntax, explicit `@sentinel` discipline, statically total `byte_at`/`char_at`, `inst*.method()`, `BiMap`, `struct ... grammar`, and packed imports.
+- **[Verification](Verification)** — **`2,146` Lean 4 theorems**, pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap crates, `23/23` sealed pure-Zed backend packages, 4-way differential parity, and adversarial SMT fuzzing.
+- **[Bootstrapping](Bootstrapping)** — Running `zedc` `v0.0.1` across all 6 native targets + `wasm32-wasip1`, deterministic parallel builds, and verifying the hermetic fixpoint.
+- **[Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)** — Adversarial testing with `zedc test`, VOPR `zedc sim`, and pure-Zed `libzed.fuzz_smt` / `libzed.smt`.

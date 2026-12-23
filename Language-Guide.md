@@ -1,6 +1,6 @@
 # Zed Language Guide
 
-> Authoritative quick-reference for writing idiomatic, compiler-verified Zed (`DotAssign` canonical syntax, synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc) `7d782618b`). For the full 7-part specification see [`design/README.md`](https://github.com/ZedPL/zedc/blob/main/design/README.md) and [`design/ZED_AUTHORING_PROMPT.md`](https://github.com/ZedPL/zedc/blob/main/design/ZED_AUTHORING_PROMPT.md).
+> Authoritative quick-reference for writing idiomatic, compiler-verified Zed (`DotAssign` canonical syntax, synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc)). For the full 7-part specification see [`design/README.md`](https://github.com/ZedPL/zedc/blob/main/design/README.md), [`design/ZED_AUTHORING_PROMPT.md`](https://github.com/ZedPL/zedc/blob/main/design/ZED_AUTHORING_PROMPT.md), and [`docs/ZED_STYLE_GUIDE.md`](https://github.com/ZedPL/zedc/blob/main/docs/ZED_STYLE_GUIDE.md).
 
 ---
 
@@ -111,16 +111,48 @@ struct FrameHeader grammar {
 
 ---
 
-## 5. Single-`else` Multi-Arm Failure Handling & Set-Theoretic Types
+## 5. Explicit Error & Sentinel Handling, Static Totality, & `OutcomeDisjointRestitution`
 
-Zed has **zero `null`**, **zero exceptions**, and **zero `Result`/`Option` wrapper ceremonies**. Failures are ordinary `#atom` values carried in set-theoretic union types (`T | #outOfBounds | #divByZero`):
+Zed has **zero `null`**, **zero exceptions**, and **zero `Result`/`Option` wrapper ceremonies**. Failures are ordinary `#atom` values carried in set-theoretic union types (`T | #outOfBounds | #divByZero`), governed by four strict rules so errors can never be silently swallowed:
 
-- **Single-`else` multi-arm dispatch:** Handle one or more failure atoms in one `else` clause:
-  - Inline: `xs[i] else #outOfBounds -> 0` or `a div b else #divByZero -> 0, #overflow -> -1`
-  - Braced: `parse(s) else { #eof -> 0, #badSyntax -> -1 }`
-  - Bare `else fallback` (`E_SYN_BARE_ELSE`) and chained `e else #a -> 1 else #b -> 2` (`E_SYNTAX_CHAINED_ELSE`) are statically rejected.
-- **Propagate with `?.`:** `x?.field` propagates loose failure atoms without unwrapping (rejected on family data atoms declared in a `type`).
-- **RC=1 in-place mutation rule:** Always bounds-check before `.set`/`.pop` and write `else #outOfBounds -> []` (never `else #outOfBounds -> xs`, which keeps a second reference to `xs` alive at `RC = 2` and defeats in-place Perceus reuse).
+- **Single-`else` multi-arm dispatch:** Handle one or more failure atoms in one `else` clause — inline (`else #a -> v1, #b -> v2`) or braced (`else { #a -> v1, #b -> v2 }`). Bare `e else fallback` (`E_SYN_BARE_ELSE`) and chained `e else #a -> 1 else #b -> 2` (`E_SYNTAX_CHAINED_ELSE`) are statically rejected. Propagate loose failure atoms across fields with `x?.field`.
+- **Disjoint domain-atom rewrites (0 warnings, omit `@sentinel`):** Rewriting a low-level failure atom to a disjoint domain failure atom requires **no** annotation (`user = users[uid] else #notFound -> #userNotFound`, `a div b else #divByZero -> #zeroDivisor`, `#outOfBounds -> #invalidIndex(i)`). Putting `@sentinel` on a disjoint failure atom emits **`W_REDUNDANT_SENTINEL`**.
+- **Explicit `@sentinel` in-domain defaults (zero runtime cost):** Returning a value whose type overlaps the success type `T_ok` from a reachable failure arm is permitted with zero warnings **only** when every overlapping return leaf is marked **`@sentinel`** — directly (`xs[i] else #outOfBounds -> @sentinel -1`), parenthesized (`@sentinel (-1)`, `@sentinel (a + b)` — `@sentinel` takes zero annotation arguments), or in **double-ended conditional forms**, either per-branch (`else #outOfBounds -> if i < 0 then @sentinel -1 else @sentinel MAX`) or wrapping the whole conditional/block (`else #outOfBounds -> @sentinel if i < 0 then -1 else MAX`). Unannotated in-domain fallbacks — both in `else` arms and in degenerate identity-unwrap `match e { #outOfBounds -> 0, v -> v }` — emit **`W_SILENT_SENTINEL`** (error under `--deny-warnings`). Placing `@sentinel` outside a legal failure-handler return site fails closed with **`E_MISPLACED_SENTINEL`**.
+- **Statically total bounded `byte_at` / `char_at` & relational guards:** Seven bounded `Utf8String` primitives (`from_codepoint`, `.char_at`, `.byte_at`, `.slice`, `.len`/`.count`/`.byte_len`, `.bytes`, `str_from_bytes`) erase `#outOfBounds` automatically whenever bounds hold statically:
+  - `s.byte_at(i)` narrows to statically total `int[0..=255]` inside `if i >= 0 && i < s.byte_len` (or `while i < s.byte_len`) and on constant string literals with statically proved `i`.
+  - `s.char_at(i)` on a constant string literal with bounded `i: int[0..<s.len]` (such as `"0123456789abcdef".char_at(n)` for `n: int[0..=15]`) narrows to statically total `Utf8String` — zero `#outOfBounds` arm and zero character `match` ladder.
+  - Positive relational guards (`while i < xs.len`, `if xs.len > 0`, `while stk.len > 0`) prove `xs[i]`, `xs.set(i, v)`, and `stk.pop()` statically total with zero runtime check.
+- **`RC == 1` in-place `.set` & `OutcomeDisjointRestitution`:** Prefer bounds-checking **before** `.set` (`if idx >= 0 && idx < xs.len { xs.set(idx, val) } else { xs }`), which proves `xs.set(idx, val)` statically total with `xs` uniquely owned (`RC == 1`, `O(1)` in-place update, zero `#outOfBounds` branch). When a fallible update keeps an explicit failure arm whose outcome is disjoint from the success update (e.g., `xs.set(i, v) else #outOfBounds -> @sentinel xs`), the compiler's **Generalized Outcome-Disjoint Restitution** pass (machine-checked in Lean 4 `ZedVerify.OutcomeDisjointRestitution`) restores uniqueness (`RC == 2 -> RC == 1`) so in-place reuse is preserved without CoW cloning.
+
+```zed
+// 1. Disjoint domain-atom rewrite (0 warnings, omit @sentinel)
+lookup_user(users: int ->? int, uid: int) -> int | #userNotFound =
+  users.get(uid) else #notFound -> #userNotFound;
+
+// 2. Explicit @sentinel in-domain default (single- and double-ended forms, 0 warnings)
+at_or_neg1(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel -1;
+
+clamp_index_read(xs: [int], i: int, hi_cap: int) -> int =
+  xs[i] else #outOfBounds -> if i < 0 then @sentinel -1 else @sentinel hi_cap;
+
+// Equivalent wrapped double-ended form:
+clamp_index_wrapped(xs: [int], i: int, hi_cap: int) -> int =
+  xs[i] else #outOfBounds -> @sentinel if i < 0 then -1 else hi_cap;
+
+// 3. Statically total bounded char_at / byte_at / relational loop indexing (zero else!)
+hex_nibble(n: int[0..=15]) -> Utf8String = "0123456789abcdef".char_at(n);
+
+sum_bytes(s: Utf8String) -> int = loop i {
+  initial acc = 0;
+  while i < s.byte_len;
+  acc' = acc + s.byte_at(i);
+  acc'
+};
+
+// 4. Statically total RC == 1 in-place array update
+safe_set(xs: [int], idx: int, val: int) -> [int] =
+  if idx >= 0 && idx < xs.len { xs.set(idx, val) } else { xs };
+```
 
 ---
 
@@ -153,9 +185,34 @@ Idiomatic collection pipelines compile directly to zero-allocation native loops 
 
 ---
 
+## 8. Whole-Codebase Typed AST Search & Idiom Audits (`zedc query --ast-match`)
+
+Instead of brittle regex greps, Zed provides a two-phase $`O(N \log N)`$ whole-codebase structural AST and type-signature matcher shared identically across CLI (`zedc query --ast-match` / `--sig-match`), MCP (`lsp_ast_match`), and LSP (`zed/astSearch`):
+
+- **Conflict-free typed metavariables (`${var:kind}` / `$var`):** Plain `$var` matches any node in its host position; typed, optional, and variadic slots use self-delimited `${var:kind}` (`${tag:atom}`, `${p:ident}`, `${g:expr?}`, `${...args{1..=3}}`) so `:` never collides with Zed's `x: Type`, named arguments, or `with prop: val` syntax.
+- **Strict `$` uniqueness & `where` relations:** Every named `$` symbol must be unique (`E_PAT_DUPLICATE_SYMBOL`) so results map each `$symbol` 1-to-1 to exact `CaptureRecord` spans and inferred types; express cross-slot equality or subtyping explicitly in `--where-json` (`same_symbol`, `same_def`, `same_ast`, `same_type`, `subtype`, `disjoint_type`, `overlaps_type`).
+
+```bash
+# Find unannotated in-domain sentinel `else` arms missing @sentinel
+zedc query --root . --dot-assign --json \
+  --ast-match '$expr else ${tag:atom} -> $val' \
+  --slots-json '{"$val":{"lacks_annot":["sentinel"]}}' \
+  --where-json '[{"overlaps_type":["$val","$expr"]}]'
+
+# Find all 1-3 param functions taking Utf8String and returning #outOfBounds
+zedc query --root . --dot-assign --json \
+  --sig-match '(${...pre}, Utf8String, ${...post}) -> ${ok:type} | #outOfBounds' \
+  --slots-json '{"$pre":{"max":2},"$post":{"max":2}}'
+
+# Run the built-in 10-rule pure-Zed AST idiom & style hygiene auditor
+zedc audit --idioms --dot-assign --json .
+```
+
+---
+
 ## Further Reading
 
 - **[Zed Features](Zed-Features)** — Full catalog of Zed's partial evaluation, streaming fusion, numerics, units, AD, and 7 compilation targets.
-- **[Unified Memory Plan](Unified-Memory-Plan)** — How `Theta` SROA, Perceus `RC == 1` reuse, and Law M6 codec fusion execute pure Zed with `0 B` heap.
-- **[Tooling & MCP](Tooling-and-MCP)** — Using `zedc fmt`, `zedc check`, `zedc doc`, and the 19-tool LSP-backed MCP `2024-11-05` server.
-- **[Verification](Verification)** — `1,327` zero-trust Lean 4 theorems, `22/22` closed Rust crates, 4-way differential parity, and adversarial SMT fuzzing.
+- **[Unified Memory Plan](Unified-Memory-Plan)** — How `Theta` SROA, Perceus `RC == 1` reuse, `OutcomeDisjointRestitution`, and Law M6 codec fusion execute pure Zed with `0 B` heap.
+- **[Tooling & MCP](Tooling-and-MCP)** — Using `zedc fmt`, `zedc check`, `zedc doc`, `zedc query --ast-match`, `zedc opt-audit`, `zedc proof --audit`, `zedc cache`, RP-DAG incremental LSP, and the **20-tool** LSP-backed MCP `2024-11-05` server.
+- **[Verification](Verification)** — **`2,146` zero-trust Lean 4 theorems**, `22/22` closed legacy Rust bootstrap crates, `23/23` sealed pure-Zed backend packages, 4-way differential parity, and adversarial SMT fuzzing.

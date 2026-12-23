@@ -2,10 +2,10 @@
 
 This guide provides crystal-clear, reproducible instructions for both everyday builders and independent security auditors, organized from one-command installation to full from-scratch genesis verification:
 
-1. **Install signed multi-call `zedc`, `zedi` ("Jedi"), and `zedsh` across all 16 cross-platform channels** (including **Omarchy & Arch Linux** via direct `pacman` repo at `https://zedpl.org/arch/$arch` and `omacom/omarchy-pkgs`) or **self-rebuild `v0.0.1` from prebuilt 6-target native + WASI release binaries** (zero Rust toolchain required).
+1. **Install signed multi-call `zedc`, `zedi` ("Jedi"), and `zedsh` across all 16 cross-platform channels** (including **Omarchy & Arch Linux** via `.pkg.tar.zst` packages on GitHub Releases and `omacom/omarchy-pkgs`) or **self-rebuild `v0.0.1` from prebuilt 6-target native + WASI release binaries** (zero Rust toolchain required).
 2. **Cross-compile standalone programs across 9/9 Cross-OS × Cross-ISA CI targets** — Linux/macOS/Windows (`x86_64`/`aarch64`, with Unix-structured Windows paths `/c/...` & `//srv/sh/...`), QEMU (`aarch64`/`riscv64`), and WASI Preview 1 (`wasm32-wasi`) — with zero external platform SDKs via Zed's 3-tier unified-ABI x86-64/ARM64 backends (`regalloc_verify` + Pettis–Hansen PGO layout), `S0` `target_os()`/`target_isa()`/`TargetSpec` guard tree-shaking (`0 B` unselected OS/ISA branches, strings, and platform adapters), and pure-Zed linkers (`zedc_full` native ELF64 `build` down to `568 B`).
 3. **Run the 146-module pure-Zed selfhost verification, benchmark, and parity suites** (`PortCaps = []`) plus deterministic `jobs=1 == jobs=N` parallel compilation (`ZED_COMPILE_JOBS`), Quartz critical-path profiling (`zedc profile`), and the global bounded-LRU build cache (`$ZED_CACHE_DIR`).
-4. **Bootstrap from scratch from the retired legacy Rust genesis compiler (`rust-bootstrap-v0.1`)**, verifying the hermetic bit-identical **`stage1 -> stage2 == stage3` fixpoint (`7.95s` / `4.53 MB` stripped, `3.02×` faster & `5.00×` smaller vs. Cranelift-Speed `stage1` `24.00s` / `22.69 MB`, bit-identical SHA-256)**, Wheeler Diverse Double-Compiling (DDC) equivalence (`zedc verify-fixpoint`), and Lean 4 (`--trust=0`, **`2,241` theorems**, `0` `sorry`, `0` custom axioms) proof-kernel soundness (`zedc kernel-gate`).
+4. **Bootstrap from scratch from the retired legacy Rust genesis compiler (`rust-bootstrap-v0.1`)**, verifying the hermetic bit-identical **`stage1 -> stage2 == stage3` fixpoint (`7.57s` / `4.53 MB` stripped, `2.96×` faster & `5.00×` smaller vs. Cranelift-Speed `stage1` `22.41s` / `22.69 MB`, bit-identical SHA-256)**, Wheeler Diverse Double-Compiling (DDC) equivalence (`zedc verify-fixpoint`), and Lean 4 (`--trust=0`, **`2,241` theorems**, `0` `sorry`, `0` custom axioms) proof-kernel soundness (`zedc kernel-gate`).
 
 - **Compiler Repository:** <https://github.com/ZedPL/zedc>
 - **Standard Library:** <https://github.com/ZedPL/libzed>
@@ -29,7 +29,7 @@ scoop bucket add zedpl https://github.com/ZedPL/scoop-bucket && scoop install ze
 winget install ZedPL.Zed                                               # WinGet (Windows)
 choco install zedpl                                                    # Chocolatey (Windows)
 omarchy pkg add zedpl-bin                                              # Omarchy (omacom/omarchy-pkgs; registers /usr/bin/zedsh)
-# Arch Linux direct pacman repo (add [zedpl] Server = https://zedpl.org/arch/$arch to /etc/pacman.conf):
+# Arch Linux / Omarchy (install `.pkg.tar.zst` from GitHub Releases via `sudo pacman -U`, or via `omacom/omarchy-pkgs`):
 sudo pacman -Sy zedpl-bin                                              # Direct pacman repo (Arch AUR deferred/paused while sign-ups remain closed)
 sudo dnf copr enable zedpl/zedpl && sudo dnf install zedpl             # Fedora / EPEL COPR
 nix profile install github:ZedPL/zedc                                  # Nix flake (apps.{zedc,zedi,zedsh})
@@ -364,8 +364,8 @@ Verified pure-Zed `zedc_full` self-compilation fixpoint (`x86_64-linux`):
 
 | Stage / Artifact | Self-Compile Time | Stripped Binary Size | Verification |
 | --- | ---: | ---: | --- |
-| Cranelift-Speed `stage1` (host `stage0` bootstrap) | `24.00s` | `22.69 MB` | Distinct host-compiled genesis compiler |
-| **Pure-Zed `stage2 == stage3`** (`stage2 -> stage3` self-compilation) | **`7.95s`** (**`3.02×` faster**) | **`4.53 MB`** (**`5.00×` smaller**) | **Bit-identical SHA-256** (`stage2.o == stage3.o` & `stage2 == stage3`) |
+| Cranelift-Speed `stage1` (host `stage0` bootstrap) | `22.41s` | `22.69 MB` | Distinct host-compiled genesis compiler |
+| **Pure-Zed `stage2 == stage3`** (`stage2 -> stage3` self-compilation) | **`7.57s`** (**`2.96×` faster**) | **`4.53 MB`** (**`5.00×` smaller**) | **Bit-identical SHA-256** (`stage2.o == stage3.o` & `stage2 == stage3`) |
 
 *(Historical pre-cut minimal-driver `zed0-v0.1` anchor: `stage1` `6,869,832 B` / `72.57s` → `stage2 == stage3` `1,349,776 B`, SHA-256 `e1d02d6d0fefad357b18f9c9381240a1b7ef7c5134dac4b340bd83252b053288`, BLAKE3 `8838ba2074fa83174181470ea408d2393b238c7155d89f7d591b77d3fcc1efd7`.)*
 

@@ -2,10 +2,10 @@
 
 This guide provides crystal-clear, reproducible instructions for both everyday builders and independent security auditors, organized from one-command installation to full from-scratch genesis verification:
 
-1. **Install signed `zedc`, `zedi` ("Jedi"), and `zedsh` across all 15 cross-platform channels** or **self-rebuild `v0.0.1` from prebuilt 6-target native + WASI release binaries** (zero Rust toolchain required).
-2. **Cross-compile standalone programs across Linux (`x86_64`/`aarch64`/`riscv64`), macOS (`x86_64`/`aarch64`), Windows (`x86_64`/`aarch64`, with Unix-structured paths `/c/...` & `//srv/sh/...`), and WASI Preview 1** with zero external platform SDKs via Zed's 3-tier unified-ABI x86-64/ARM64 backends and pure-Zed linkers.
-3. **Run the 146-module pure-Zed selfhost verification, benchmark, and parity suites** (`PortCaps = []`) plus deterministic `jobs=1 == jobs=N` parallel compilation (`ZED_COMPILE_JOBS`) and the global bounded-LRU build cache (`$ZED_CACHE_DIR`).
-4. **Bootstrap from scratch from the retired legacy Rust genesis compiler (`rust-bootstrap-v0.1`)**, verifying the hermetic bit-identical `stage1 -> stage2 == stage3` fixpoint, Wheeler Diverse Double-Compiling (DDC) equivalence (`zedc verify-fixpoint`), and Lean 4 (`--trust=0`, **`2,188` theorems**) proof-kernel soundness (`zedc kernel-gate`).
+1. **Install signed multi-call `zedc`, `zedi` ("Jedi"), and `zedsh` across all 16 cross-platform channels** (including **Omarchy & Arch Linux** via direct `pacman` repo at `https://zedpl.org/arch/$arch` and `omacom/omarchy-pkgs`) or **self-rebuild `v0.0.1` from prebuilt 6-target native + WASI release binaries** (zero Rust toolchain required).
+2. **Cross-compile standalone programs across 9/9 Cross-OS × Cross-ISA CI targets** — Linux/macOS/Windows (`x86_64`/`aarch64`, with Unix-structured Windows paths `/c/...` & `//srv/sh/...`), QEMU (`aarch64`/`riscv64`), and WASI Preview 1 (`wasm32-wasi`) — with zero external platform SDKs via Zed's 3-tier unified-ABI x86-64/ARM64 backends (`regalloc_verify` + Pettis–Hansen PGO layout), `S0` `target_os()`/`target_isa()`/`TargetSpec` guard tree-shaking (`0 B` unselected OS/ISA branches, strings, and platform adapters), and pure-Zed linkers (`zedc_full` native ELF64 `build` down to `568 B`).
+3. **Run the 146-module pure-Zed selfhost verification, benchmark, and parity suites** (`PortCaps = []`) plus deterministic `jobs=1 == jobs=N` parallel compilation (`ZED_COMPILE_JOBS`), Quartz critical-path profiling (`zedc profile`), and the global bounded-LRU build cache (`$ZED_CACHE_DIR`).
+4. **Bootstrap from scratch from the retired legacy Rust genesis compiler (`rust-bootstrap-v0.1`)**, verifying the hermetic bit-identical **`stage1 -> stage2 == stage3` fixpoint (`7.95s` / `4.53 MB` stripped, `3.02×` faster & `5.00×` smaller vs. Cranelift-Speed `stage1` `24.00s` / `22.69 MB`, bit-identical SHA-256)**, Wheeler Diverse Double-Compiling (DDC) equivalence (`zedc verify-fixpoint`), and Lean 4 (`--trust=0`, **`2,241` theorems**, `0` `sorry`, `0` custom axioms) proof-kernel soundness (`zedc kernel-gate`).
 
 - **Compiler Repository:** <https://github.com/ZedPL/zedc>
 - **Standard Library:** <https://github.com/ZedPL/libzed>
@@ -14,21 +14,23 @@ This guide provides crystal-clear, reproducible instructions for both everyday b
 
 ---
 
-## 1. Installing `zedpl` (15 Channels) & Building `v0.0.1` from Prebuilt Release Binaries (Zero Rust Toolchain)
+## 1. Installing `zedpl` (16 Channels) & Building `v0.0.1` from Prebuilt Release Binaries (Zero Rust Toolchain)
 
-Zed `v0.0.1` ships **three signed binaries** — **`zedc`** (compiler / LSP / MCP), **`zedi`** ("Jedi" — interpreter, JIT script runner, interactive REPL), and **`zedsh`** (shell) — packaged across **15 cross-platform installation channels** strictly after all Cross-OS × Cross-ISA (native + QEMU `aarch64`/`riscv64` + WASI) gates pass, with **macOS Developer ID signing (`org.zedpl.zedc`, `org.zedpl.zedi`, `org.zedpl.zedsh`) & Apple notarization**, **Windows Authenticode signing**, **SLSA provenance**, and a deterministic `SHA256SUMS.txt` manifest:
+Zed `v0.0.1` ships **multi-call signed binaries** — **`zedc`** (compiler / LSP / MCP), **`zedi`** ("Jedi" — interpreter, JIT script runner, interactive REPL), and **`zedsh`** (shell) — packaged across **16 cross-platform installation channels** strictly after all **9/9 Cross-OS × Cross-ISA CI** (Linux/macOS/Windows `x86_64`+`aarch64`, QEMU `aarch64`+`riscv64`, `wasm32-wasi`) gates pass, with **macOS Developer ID signing (`org.zedpl.zedc`, `org.zedpl.zedi`, `org.zedpl.zedsh`) & Apple notarization**, **Windows Authenticode signing**, **SLSA provenance**, and a deterministic `SHA256SUMS.txt` manifest:
 
 ```bash
 # Universal SHA-256-verified installers (Linux / macOS & Windows PowerShell)
 curl -fsSL https://zedpl.org/install.sh | sh
 # irm https://zedpl.org/install.ps1 | iex
 
-# Cross-platform package managers (all 15 channels ship zedc, zedi, and zedsh):
+# Cross-platform package managers (all 16 channels ship multi-call zedc, zedi, and zedsh):
 brew install zedpl/tap/zedpl                                           # Homebrew (macOS / Linux)
 scoop bucket add zedpl https://github.com/ZedPL/scoop-bucket && scoop install zedpl  # Scoop (Windows)
 winget install ZedPL.Zed                                               # WinGet (Windows)
 choco install zedpl                                                    # Chocolatey (Windows)
-yay -S zedpl-bin                                                       # Arch AUR (registers /usr/bin/zedsh)
+omarchy pkg add zedpl-bin                                              # Omarchy (omacom/omarchy-pkgs; registers /usr/bin/zedsh)
+# Arch Linux direct pacman repo (add [zedpl] Server = https://zedpl.org/arch/$arch to /etc/pacman.conf):
+sudo pacman -Sy zedpl-bin                                              # Direct pacman repo (Arch AUR deferred/paused while sign-ups remain closed)
 sudo dnf copr enable zedpl/zedpl && sudo dnf install zedpl             # Fedora / EPEL COPR
 nix profile install github:ZedPL/zedc                                  # Nix flake (apps.{zedc,zedi,zedsh})
 npm install -g @zedpl/cli                                              # npm (+ 6 native platform packages)
@@ -137,7 +139,7 @@ cmp -s build/rebuild/out/zedc_from_wasi   build/rebuild/out/zedc_verify
 
 Self-hosted `zedc` embeds declarative 6-profile ABI specifications (`zed/backend/abi/`), `S0`-specialized OS/ISA adapters (`zed/lib/arch/`), **3-tier unified-ABI x86-64 and ARM64 backends** (`zed/backend/{x64_full,arm64_full}/tier_codegen/`), a **concrete post-link stack-depth verifier + `"ZDW5"` DWARF5 inlined-frame sidecar** (`zed/backend/link/stack_and_frames/`), a unified multi-target codegen bridge (`zed/selfhost/codegen/pipeline_full/`), and built-in pure-Zed 7-target binary linkers (`zed/backend/link/`: ELF64, Mach-O 64 with ad-hoc SHA-256 `LC_CODE_SIGNATURE`, PE32+ with synthesized OS DLL import tables and SEH `.pdata`/`.xdata`, and Wasm32 WASI Preview 1). Cross-compiling requires **zero external platform SDKs** (no Xcode SDK, no `codesign`, no Windows SDK, no `link.exe`, and no `wasm-ld`):
 
-- **3-Tier Unified-ABI x86-64 & ARM64 Codegen (`#baseline`, `#quick`, `#o3`):** All three compilation tiers share the exact same SysV AMD64 / AAPCS64 ABI and register-passing conventions while separating optimization fuel caps (`#quick`, `#o3`), Rideau–Leroy $`O(N \log N)`$ register-allocation validation (`check_alloc` / `arm64_validate_alloc`), post-lowering `MOp` `Meets` safety verification, and generation-stamped per-worker scratch arenas (zero per-function reallocation). Any function exceeding its fuel budget or failing allocation/verification falls back automatically and deterministically per-function to certified `#baseline` with structured `TierTelemetry`.
+- **3-Tier Unified-ABI x86-64 & ARM64 Codegen (`#baseline`, `#quick`, `#o3`) + Pettis–Hansen PGO Layout:** All three compilation tiers share the exact same SysV AMD64 / AAPCS64 ABI and register-passing conventions while separating optimization fuel caps (`#quick`, `#o3`), **Rideau–Leroy `regalloc_verify`** $`O(N \log N)`$ register-allocation translation validation (`check_alloc` / `arm64_validate_alloc`, mechanized in Lean 4), **Pettis–Hansen PGO layout** (hot/cold block and function placement), post-lowering `MOp` `Meets` safety verification, **post-link `@stack` SCC certification**, and generation-stamped per-worker scratch arenas (zero per-function reallocation). Any function exceeding its fuel budget or failing allocation/verification falls back automatically and deterministically per-function to certified `#baseline` with structured `TierTelemetry`.
 - **Deterministic Multi-Core Parallel Compilation (`ZED_COMPILE_JOBS`, `jobs=1 == jobs=N`):** Zero-lock ordered parallel compilation across parsing, release middle-end passes, Perceus RC analysis/verification, and codegen (mirrored 1-to-1 in pure Zed `zed/selfhost/ds/par_exec/` + `zed/selfhost/driver/par_pipeline/`) cuts full `stage1_driver` compilation down to **`2m 18.6s`** with a **`5.09x` codegen `cg.define` speedup** while guaranteeing **bit-for-bit identical SHA-256** ZIR alpha-hashes, DWARF5 `.o` objects, and linked standalone ELF executables across `jobs=1` and `jobs=N` (`ZED_COMPILE_JOBS=1` vs. `4`/`16`).
 - **Single Global Bounded-LRU Build Cache (`$ZED_CACHE_DIR`, `zedc cache`):** Content-addressed `.zedi` caching (`zed/selfhost/driver/global_cache/`) with strict `total_bytes <= max_bytes` deterministic `(last_used_tick, key)` eviction, public export-signature early cutoff, and fail-closed corruption invalidation keeps warm compiles and `libzed` prelude reuse instant (`zedc cache` / `zedc cache gc --max-bytes <N>`).
 - **Binary-Level FFI Static Constructor Ban (`zed/selfhost/verify/ffi_ctor_and_sig/`):** Foreign objects and static `ar` archives are scanned fail-closed at link time to reject non-empty `.init_array`/`.preinit_array`/`.ctors`/`.fini_array`/`.dtors`, Mach-O `__mod_init_func`/`__mod_term_func`, and PE `.CRT$X*`/TLS constructor sections (honoring `isolate: true` and explicit manifest waivers), paired with deterministic `-MMD` transitive C-header BLAKE3-256 pinning.
@@ -172,7 +174,7 @@ readelf -S build/cross/app-x86_64-linux   # verify zero .debug_* sections
 readelf -l build/cross/app-x86_64-linux   # verify zero RWX PT_LOAD & non-exec GNU_STACK
 ```
 
-- **Strict `< 1 MB` ceiling & `536 B` static-syscall fast path:** Every stripped standalone user executable stays strictly below `1,000,000` bytes (`< 1 MB`) with `0` leaked compiler symbols, `0` host `DT_RPATH`/`DT_RUNPATH` entries, `0` DWARF debug bytes, and `live_objects() == 0` on exit — and programs whose `main` folds at `S0` PE to constant `stdout`/`stderr` writes (`Hello, World!`) emit as **`536 B` zero-dependency static-syscall Linux ELF64 executables** (`0` `PT_INTERP`, `0` `DT_NEEDED`).
+- **Strict `< 1 MB` ceiling, `S0` Guard Tree-Shaking & `568 B` Pure-Zed Native ELF64 `build`:** Compile-time `S0` folding of `target_os()`, `target_isa()`, and `TargetSpec` guards erases **100% of unselected OS/ISA branches, strings, and platform adapters to `0 B` per binary**. Every stripped standalone user executable stays strictly below `1,000,000` bytes (`< 1 MB`) with `0` leaked compiler symbols, `0` host `DT_RPATH`/`DT_RUNPATH` entries, `0` DWARF debug bytes, and `live_objects() == 0` on exit — and pure-Zed **`zedc_full` native ELF64 `build`** emits standalone `x86_64-linux` executables down to **`568 B`** (`0` `PT_INTERP`, `0` `DT_NEEDED`).
 - **Cross-host bit-identity:** Because `--target <target_id>` constructs a pure `S0` `TargetSpec` containing zero host paths or timestamps, compiling the same pure-Zed workspace for any target triple produces identical SHA-256 and BLAKE3 digests on Linux, macOS, Windows, and WASI hosts.
 
 ---
@@ -291,7 +293,7 @@ build/cargo/release/zedc --version
 build/cargo/release/zedc info --json
 ```
 
-Verify formatting, strict 22-package 6-layer acyclic legacy Rust bootstrap DAG hygiene (**`22/22` legacy Rust bootstrap packages closed** at `>= 95.00%` unrounded R/F/L coverage prior to retirement, mirrored by **`23/23` pure-Zed `zed/backend` packages sealed** at `>= 95%` real coverage), and machine-checked Lean 4 certificate verifier soundness (**`2,188` verified kernel theorems**, `2,188/2,188` `#guard_msgs in #print axioms` guards, `2,238` definitions, `0` `sorry`/`admit`, `lean --trust=0 -DwarningAsError=true`, `v4.36.0`, guarded by pure-Zed `zedc kernel-gate` with 28 bypass patterns & 14 tamper self-tests; see [Verification](Verification)):
+Verify formatting, strict 22-package 6-layer acyclic legacy Rust bootstrap DAG hygiene (**`22/22` legacy Rust bootstrap packages closed** at `>= 95.00%` unrounded R/F/L coverage prior to retirement, mirrored by **`23/23` pure-Zed `zed/backend` packages sealed** at `>= 95%` real coverage), and machine-checked Lean 4 certificate verifier soundness (**`2,241` verified kernel theorems**, `2,241/2,241` `#guard_msgs in #print axioms` guards, `0` `sorry`, `0` custom axioms, `lean --trust=0 -DwarningAsError=true`, `v4.36.0` — including Rideau–Leroy `regalloc_verify`, boundary-only NaN canonicalization, PLDI-2025 Labeled Union-Find `x = y + c`, and post-link `@stack` SCC certification — guarded by pure-Zed `zedc kernel-gate` with 28 bypass patterns & 14 tamper self-tests; see [Verification](Verification)):
 
 ```bash
 cargo fmt --all -- --check
@@ -358,13 +360,14 @@ b3sum build/bootstrap/out/stage2.o build/bootstrap/out/stage3.o \
       build/bootstrap/out/stage2   build/bootstrap/out/stage3
 ```
 
-Reference `x86_64-linux` fixpoint digests from the pre-cut `zed0-v0.1` anchor:
+Verified pure-Zed `zedc_full` self-compilation fixpoint (`x86_64-linux`):
 
-| Artifact | Size (bytes) | SHA-256 | BLAKE3-256 |
-| --- | ---: | --- | --- |
-| `stage1` (host `stage0`, `release_speed_lld`, `72.57s`) | `6,869,832` | `cdb643057c6ee43ef8da89f843d14e2dcd319eef6990ba54d7cff17f11b3f383` | distinct host-compiled genesis |
-| `stage2.o == stage3.o` (`s1->s2`: `16.50s`, `s2->s3`: `7.93s`, `1,397` fns) | `1,840,720` | `c9f23b1a4acbbe443c207b103c4985d2476902c77d4ab88c73b934d32d315138` | deterministic per-stage seal |
-| `stage2 == stage3` (stripped ELF64) | `1,349,776` | `e1d02d6d0fefad357b18f9c9381240a1b7ef7c5134dac4b340bd83252b053288` | `8838ba2074fa83174181470ea408d2393b238c7155d89f7d591b77d3fcc1efd7` |
+| Stage / Artifact | Self-Compile Time | Stripped Binary Size | Verification |
+| --- | ---: | ---: | --- |
+| Cranelift-Speed `stage1` (host `stage0` bootstrap) | `24.00s` | `22.69 MB` | Distinct host-compiled genesis compiler |
+| **Pure-Zed `stage2 == stage3`** (`stage2 -> stage3` self-compilation) | **`7.95s`** (**`3.02×` faster**) | **`4.53 MB`** (**`5.00×` smaller**) | **Bit-identical SHA-256** (`stage2.o == stage3.o` & `stage2 == stage3`) |
+
+*(Historical pre-cut minimal-driver `zed0-v0.1` anchor: `stage1` `6,869,832 B` / `72.57s` → `stage2 == stage3` `1,349,776 B`, SHA-256 `e1d02d6d0fefad357b18f9c9381240a1b7ef7c5134dac4b340bd83252b053288`, BLAKE3 `8838ba2074fa83174181470ea408d2393b238c7155d89f7d591b77d3fcc1efd7`.)*
 
 Once `stage3` is verified bit-identical to `stage2`, check out `v0.0.1` (or `main`) and use `stage3` via **Section 1.2** above to advance forward through any post-retirement pure-Zed commits with zero Rust toolchain.
 
@@ -426,5 +429,5 @@ To defend permanently against Ken Thompson's *"Reflections on Trusting Trust"* a
 
 - [`docs/CORE_MINIMIZATION_STDLIB_PUSHDOWN.md`](https://github.com/ZedPL/zedc/blob/main/docs/CORE_MINIMIZATION_STDLIB_PUSHDOWN.md) (§9.2 — shrinking ZIR `PrimOp` `129 -> ~52` and pushing `~46,500+` LOC out of the compiler core into `zed/prelude/` and `ZedPL/libzed` via `S0` PE + UMP).
 - [`docs/TWO_AXIS_COMPILER_SPECIALIZATION.md`](https://github.com/ZedPL/zedc/blob/main/docs/TWO_AXIS_COMPILER_SPECIALIZATION.md) (§10.0 — specializing every `zedc` binary along `CompilerBuild = HostSpec × CompilerTargetProfile` with zero `#ifdef` and `0 B` pruned backends/linkers/CLI subsystems).
-- **[Verification](Verification)** — **`2,188` zero-trust Lean 4 theorems**, pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, and Waves 1–7 adversarial SMT fuzzing.
-- **[Tooling & MCP](Tooling-and-MCP)** — **20-tool** LSP-backed MCP `2024-11-05` server, AST search (`zedc query --ast-match`), global LRU cache (`zedc cache`), `zedc opt-audit`, and CLI verification commands.
+- **[Verification](Verification)** — **`2,241` zero-trust Lean 4 theorems** (`0` `sorry`, `0` custom axioms), pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, 9/9 Cross-OS × Cross-ISA CI, and Waves 1–7 adversarial SMT fuzzing.
+- **[Tooling & MCP](Tooling-and-MCP)** — **20-tool** LSP-backed MCP `2024-11-05` server, AST search (`zedc query --ast-match`), global LRU cache (`zedc cache`), `zedc opt-audit`, `zedc sim`, `zedc profile`, and CLI verification commands.

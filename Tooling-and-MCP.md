@@ -1,14 +1,14 @@
 # Tooling, Three Binaries (`zedc`/`zedi`/`zedsh`), AST Search, RP-DAG LSP & MCP
 
-> Complete guide to the **`zedpl`** toolchain (**`zedc`** compiler/LSP/MCP, **`zedi`** "Jedi" interpreter/JIT/REPL, **`zedsh`** shell) across **15 cross-platform installation channels**, whole-codebase typed AST & type-signature search (`zedc query --ast-match`), native RP-DAG incremental LSP file watcher + dirty-cone AST splicer, global bounded-LRU build cache (`zedc cache`), optimizer fallback & proof-trust auditors (`zedc opt-audit`, `zedc proof --audit`, `zedc kernel-gate`), VS Code extension (`zedpl.zed-language-server`), and the **20-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc).
+> Complete guide to the multi-call **`zedpl`** toolchain (**`zedc`** compiler/LSP/MCP, **`zedi`** "Jedi" interpreter/JIT/REPL, **`zedsh`** shell) across **16 cross-platform installation channels** (including **Omarchy & Arch Linux** direct `pacman` repo at `https://zedpl.org/arch/$arch` + `omacom/omarchy-pkgs`), whole-codebase typed AST & type-signature search (`zedc query --ast-match`), native RP-DAG dynamic-input dirty-cone LSP AST splicing, global bounded-LRU build cache (`zedc cache`), optimizer fallback, VOPR simulation, Quartz profiling & proof-trust auditors (`zedc opt-audit`, `zedc sim`, `zedc profile`, `zedc proof --audit`, `zedc kernel-gate`), VS Code extension (`zedpl.zed-language-server`), and the **20-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc).
 
 ---
 
-## 0. Three Binaries (`zedc`, `zedi`, `zedsh`) & Quick Install
+## 0. Multi-Call Binaries (`zedc`, `zedi`, `zedsh`) & Quick Install (16 Channels)
 
-Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Windows Authenticode signed, SLSA provenance) installs three binaries:
+Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Windows Authenticode signed, SLSA provenance) installs the **multi-call `zedc` / `zedi` / `zedsh`** binaries (unified semantics and minimal footprint across all three entrypoints, with pure-Zed `zedc_full` native ELF64 `build` emitting down to `568 B` standalone `x86_64-linux` executables):
 
-- **`zedc`** — compiler, formatter (`fmt`), test/bench/cover/sim, AST search (`query --ast-match`), proof/cache/opt-audit tools, LSP (`zedc lsp`), and 20-tool MCP server (`zedc mcp`).
+- **`zedc`** — compiler, formatter (`fmt`), test/bench/cover/sim/profile, AST search (`query --ast-match`), proof/cache/opt-audit tools, LSP (`zedc lsp`), and 20-tool MCP server (`zedc mcp`).
 - **`zedi`** (*"Jedi"*) — standalone interpreter, JIT script runner, and interactive REPL: `zedi` (REPL), `zedi <script.zed> [args...]` (fast JIT default; `--interp` pure ZIR interpreter), `zedi -e '<expr>'`, `zedi -` (stdin), and `#!/usr/bin/env zedi` shebangs.
 - **`zedsh`** — interactive & scripting shell (`zedsh`, `zedsh -c '<code>'`, `zedsh <script.zed>`, `#!/usr/bin/env zedsh`, `-l`/`--login` `/etc/shells` support) featuring single-stream `|` pipelines with explicit `with prop: val` / `with stderr:` routing and `=>` sinks, plus Unix-structured paths (`/c/...`, `//srv/sh/...`) even on Windows.
 
@@ -16,9 +16,12 @@ Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Wi
 # Linux / macOS (SHA-256 verified)          # Windows PowerShell (SHA-256 verified)
 curl -fsSL https://zedpl.org/install.sh | sh  # irm https://zedpl.org/install.ps1 | iex
 
-# Package managers (full 15-channel table in Zed-Features & Bootstrapping):
+# Package managers (full 16-channel table in Zed-Features & Bootstrapping):
 brew install zedpl/tap/zedpl                  # Homebrew (macOS / Linux)
-winget install ZedPL.Zed                      # WinGet (Windows) | scoop / choco / AUR / COPR / .deb / .rpm
+omarchy pkg add zedpl-bin                     # Omarchy (via omacom/omarchy-pkgs)
+# Arch Linux direct pacman repo: https://zedpl.org/arch/$arch -> sudo pacman -S zedpl-bin
+# (Arch AUR is deferred/paused while AUR sign-ups remain closed.)
+winget install ZedPL.Zed                      # WinGet (Windows) | scoop / choco / COPR / .deb / .rpm
 npm install -g @zedpl/cli                     # npm | uv tool install zedpl (PyPI) | nix profile install github:ZedPL/zedc
 code --install-extension zedpl.zed-language-server  # VS Code Marketplace (publisher: zedpl) & Open VSX
 ```
@@ -106,9 +109,9 @@ The pure-Zed AST idiom refactoring engine (`zed/selfhost/zedc/ast_idiom_audit/`)
 
 ---
 
-## 3. Native RP-DAG Incremental LSP Watcher, Dirty-Cone AST Splicer & Outline Parser
+## 3. Native RP-DAG Dynamic-Input Dirty-Cone LSP AST Splicing & Outline Parser
 
-Instead of bespoke ad-hoc editor caches, Zed's pure-Zed incremental LSP engine (`zed/selfhost/zedc/lsp_rp_watcher/`) wires workspace updates directly onto Zed's Reactive Programming (RP) DAG:
+Instead of bespoke ad-hoc editor caches, Zed's pure-Zed incremental LSP engine (`zed/selfhost/zedc/lsp_rp_watcher/`) wires workspace updates directly onto Zed's Reactive Programming (RP) DAG for **RP-DAG dynamic-input dirty-cone LSP AST splicing**:
 
 - **Input Partitioning (`input_partition.zed`):** Separates immutable `StaticInputs` (prelude hash, syntax mode, strictness) from live dynamic `WaveEvent`s (`#disk` files and `#overlay` editor buffers), hashing per-wave inputs so **unchanged dynamic inputs incur zero recomputation** while **changed dynamic inputs** seed the minimal dirty roots.
 - **Cycle-Safe Topological Dirty-Cone Transitive Closure (`dirty_cone.zed`):** Tracks `forward_deps` and `reverse_deps` in a canonical `DepGraph`, computes the exact topological reverse-dependency **dirty-cone transitive closure** (`compute_dirty_cone`) from changed dynamic inputs only, and halts downstream propagation immediately via **export-signature early cutoff** whenever a changed unit's public signature hash matches its cached signature hash.
@@ -132,18 +135,19 @@ Every `zedc` command supports deterministic JSON output (`--json`) and enforces 
 | `zedc kernel-gate [--self-test]` / `zedc proof --kernel-gate` | **Anti-cheating Lean 4 kernel baseline gate** (`zed/selfhost/verify/kernel_gate/`): enforces `verify/lean/baseline.lock` SHA-256 locks, scans all **28 forbidden Lean 4 bypass patterns**, and runs the **14-case automated negative-control tamper self-test suite** (`14/14` killed fail-closed). |
 | `zedc cache` / `zedc cache gc --max-bytes <N>` | Inspects, verifies, and deterministically prunes the **single global content-addressed bounded-LRU build cache** (`$ZED_CACHE_DIR`, `zed/selfhost/driver/global_cache/`): strict `total_bytes <= max_bytes` cap with deterministic `(last_used_tick, key)` eviction, `.zedi` public export-signature early cutoff, and fail-closed corruption invalidation. |
 | `zedc opt-audit [--pass P] [--func F] [--max-fallbacks N] [--strict]` | Audits the structured **`OptFallback` optimizer fallback ledger** (`zed/selfhost/opt/fallback_ledger/`): reports all 11 typed `FallbackLoss` decline classes (`#onePass`, `#unsimplified`, `#partlySimplified`, `#plainFrame`, `#unspecialized`, `#sharedRc`, `#outgrown`, `#calledExternal`, `#boundsDynamic`, `#simdDeclined`, `#fusionDeclined`), hot functions, LSP inlay hints, and CI fallback budgets. |
-| `zedc verify-fixpoint` | Runs the pure-Zed **3-stage hermetic fixpoint (`stage1 -> stage2 == stage3`), Wheeler DDC, and 4-way differential parity + stripped AOT ELF hygiene harness** (`zed/selfhost/zedc/diff_harness/`). |
+| `zedc verify-fixpoint` | Runs the pure-Zed **3-stage hermetic fixpoint (`stage1 -> stage2 == stage3`: `7.95s` / `4.53 MB` stripped vs. Cranelift-Speed `stage1` `24.00s` / `22.69 MB`, `3.02×` faster & `5.00×` smaller, bit-identical SHA-256), Wheeler DDC, and 4-way differential parity + stripped AOT ELF hygiene harness** (`zed/selfhost/zedc/diff_harness/`). |
 | `zedc sim` | Runs the **VOPR-style deterministic fault-injection simulator** (`zed/selfhost/rt/vopr_sim/`) over `RtPortHost`/`MockPortHost` with torn-write WAL VFS, zero-leak oracle (`live_objects == 0 && open_resources == 0`), and 1-minimal trace shrinking. |
+| `zedc profile` | Runs the **Quartz multi-core critical-path tracer** (`zed/selfhost/rt/quartz_trace/`), computing $`O(n \log n)`$ sweep-line Quartz-normalized wall time (`dt / active_workers`), `alone` vs. `busy` phase attribution, Hollingsworth longest-path DAGs, and Chrome Trace JSON exports. |
 | `zedc explain --json <CODE>` / `zedc skill --full` | Offline $`O(1)`$ lookup across all **400** cataloged diagnostic codes and full embedded authoring prompt (`zedc.skill.v1`). |
-| `zedc spec` / `context` / `diff` / `check-exe` / `bench` | Compiler-verified signatures (`zedc.spec.v1`), $`O(V + E)`$ BFS token-budgeted digests (`zedc.context.v1`), $`\alpha`$-invariant semantic & `capability_escalation` diffs, standalone ELF hygiene audits (`< 1 MB`, `0` compiler symbols, `0` RPATH, `0` RWX), and Core-0 hardware-PMU `1x -> 8x` scaling gates. |
-| `zedc test` / `cover` / `live-debug` / `repl` / `lsp` / `mcp` | Deterministic property/mutation/fault/hostile tests, static reachability coverage, time-travel `Replay`/`Continue` & `--debug-nan-origin`, multi-line JIT REPL, RP-DAG incremental LSP, and 20-tool MCP server. |
+| `zedc spec` / `context` / `diff` / `check-exe` / `bench` | Compiler-verified signatures (`zedc.spec.v1`), $`O(V + E)`$ BFS token-budgeted digests (`zedc.context.v1`), $`\alpha`$-invariant semantic & `capability_escalation` diffs, standalone ELF hygiene audits (`< 1 MB`, down to `568 B` via pure-Zed `zedc_full` native ELF64 `build`, `0` compiler symbols, `0` RPATH, `0` RWX), and Core-0 hardware-PMU `1x -> 8x` scaling gates. |
+| `zedc test` / `cover` / `live-debug` / `repl` / `lsp` / `mcp` | Deterministic property/mutation/fault/hostile tests, static reachability coverage, time-travel `Replay`/`Continue` & `--debug-nan-origin`, multi-line JIT REPL, RP-DAG dynamic-input dirty-cone LSP, and 20-tool MCP server. |
 
 ---
 
 ## 5. Compiler-Tooling Performance, Parallelism & Critical-Path Profiling
 
-- **Deterministic Multi-Core Compilation (`ZED_COMPILE_JOBS`, `ZED_PROFILE_PHASES`):** Setting `ZED_COMPILE_JOBS=N` scales parsing, middle-end release passes, Perceus RC analysis/verification, and codegen across cores with zero locks and deterministic `0..<n` index ordering — cutting full `stage1_driver` builds to **`2m 18.6s`** (`5.09x` codegen `cg.define` speedup) while guaranteeing **bit-identical SHA-256** ZIR alpha-hashes, DWARF5 `.o` objects, and standalone ELF binaries (`jobs=1 == jobs=N`).
-- **Quartz Multi-Core Critical-Path Tracer (`zed/selfhost/rt/quartz_trace/`):** Computes exact $`O(n \log n)`$ sweep-line Quartz-normalized wall time (`dt / active_workers`), `alone` vs `busy` phase attribution, and $`O((V + E) \log V)`$ Hollingsworth longest weighted critical-path DAG extraction, exporting Chrome Trace JSON for visual bottleneck inspection.
+- **Pure-Zed Self-Compilation & Deterministic Multi-Core Builds (`ZED_COMPILE_JOBS`, `ZED_PROFILE_PHASES`):** Pure-Zed `stage2 -> stage3` self-compilation runs in **`7.95s`** (**`3.02×` faster** & **`5.00×` smaller** at **`4.53 MB`** stripped vs. Cranelift-Speed `stage1` `24.00s` / `22.69 MB`, bit-identical SHA-256), while setting `ZED_COMPILE_JOBS=N` scales parsing, middle-end release passes, Perceus RC analysis/verification, and codegen across cores with zero locks and deterministic `0..<n` index ordering — guaranteeing **bit-identical SHA-256** ZIR alpha-hashes, DWARF5 `.o` objects, and standalone ELF binaries (`jobs=1 == jobs=N`).
+- **Quartz Multi-Core Critical-Path Tracer (`zedc profile`, `zed/selfhost/rt/quartz_trace/`):** Computes exact $`O(n \log n)`$ sweep-line Quartz-normalized wall time (`dt / active_workers`), `alone` vs `busy` phase attribution, and $`O((V + E) \log V)`$ Hollingsworth longest weighted critical-path DAG extraction, exporting Chrome Trace JSON for visual bottleneck inspection.
 - **Global Bounded-LRU Build Cache (`$ZED_CACHE_DIR`):** Precompiled embedded prelude and cross-workspace `libzed` packages hit the content-addressed LRU disk cache with `.zedi` interface-hash early cutoff, giving instant warm compiles and $`O(\text{edited\_units})`$ incremental rebuilds.
 - **Span, Diagnostic & PMU Fast Paths:** Core-0 hardware-PMU session reuse (`4.96x`), word-aligned ASCII `LineIndex` scanning (`1.94x`), zero-copy JSON/text diagnostic rendering (`1.66x`), and 1-to-1 BiMap parity across all **400** diagnostic codes.
 
@@ -151,7 +155,7 @@ Every `zedc` command supports deterministic JSON output (`--json`) and enforces 
 
 ## Further Reading
 
-- **[Language Guide](Language-Guide)** — Surface syntax, explicit `@sentinel` discipline, statically total `byte_at`/`char_at`, `inst*.method()`, `BiMap`, `struct ... grammar`, and packed imports.
-- **[Verification](Verification)** — **`2,188` Lean 4 theorems** (`2,188/2,188` axiom guards), pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, 4-way differential parity, and adversarial SMT fuzzing.
-- **[Bootstrapping](Bootstrapping)** — Running `zedc` `v0.0.1` across all 6 native targets + `wasm32-wasip1`, deterministic parallel builds, and verifying the hermetic fixpoint.
+- **[Language Guide](Language-Guide)** — Surface syntax, explicit `@sentinel` discipline, statically total `byte_at`/`char_at`, `inst*.method()`, `BiMap`, `struct ... grammar`, nanosecond timers, immutable `Random`, `@refines(by:)` + `lemma(p)`, and packed imports.
+- **[Verification](Verification)** — **`2,241` Lean 4 theorems** (`2,241/2,241` axiom guards, `0` `sorry`, `0` custom axioms), pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, 9/9 Cross-OS × Cross-ISA CI, 4-way differential parity, and adversarial SMT fuzzing.
+- **[Bootstrapping](Bootstrapping)** — Installing across all 16 channels (including Omarchy & Arch Linux), running `zedc` `v0.0.1` across all 6 native targets + `wasm32-wasip1`, deterministic parallel builds, and verifying the `7.95s` hermetic fixpoint.
 - **[Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)** — Adversarial testing with `zedc test`, VOPR `zedc sim`, and pure-Zed `libzed.fuzz_smt` / `libzed.smt`.

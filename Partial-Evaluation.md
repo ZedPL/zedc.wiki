@@ -39,10 +39,10 @@ Because type checking and partial evaluation depend on each other (types can dep
 
 - **Unified static and dynamic checking (Domain PE):** Every partial operation (division, array indexing, `byte_at`/`char_at`, narrowed contracts) obeys one pure `T | #failureAtom` semantics. Partially evaluating the check against `domains` either proves it statically (pruning the failure atom and emitting zero runtime guard), refutes it statically (producing a concrete counterexample witness), or leaves it residual as an explicit runtime check (where intentional in-domain defaults require explicit `@sentinel`, while disjoint domain-atom rewrites like `else #notFound -> #userNotFound` compile cleanly with zero annotation).
 - **Constant folding, `S0` / `S1` staging (`mix`), & global bounded-LRU caching:** Any pure Zed function runs at compile time under explicit, deterministic resource caps (`StageLimits(W, M)`, defaulting to $W = 10^8$ abstract steps and $`M = 64\text{ MiB}`$). Call-site polyvariant specialization projects arguments onto a relevance mask (`SpecMask`) so irrelevant constants never cause code bloat, deduplicates folded clones by content hash (`CanonicalSpecHash`), and applies **Jones's "The Trick"** to turn small finite-domain dynamic lookups into `.rodata` tables. Precompiled prelude and cross-workspace `libzed` packages hit the **single global content-addressed bounded-LRU build cache** (`$ZED_CACHE_DIR`, `zedc cache`) with `.zedi` public export-signature early cutoff.
-- **Runtime tree-shaking (`< 1 MB` standalone binaries & `536 B` static-syscall ELF64):** Zed's pure-Zed runtime is ordinary library code parameterized by an `S0` `TargetSpec` record (`os`, `arch`, `cores`, `threads_allowed`, `freestanding`, `has_fpu`, `has_pmu`). Passing `--single-core`, `--no-threads`, or `--freestanding` specializes over `TargetSpec` and prunes unreachable arms, dropping unused subsystems (`pthreads`, work-stealing, `BigInt`, DBSP, hardware PMU) to `0 B`, downgrading single-core and WASI reference counting from atomic to non-atomic without maintaining a separate `no_std` fork, and keeping stripped standalone executables strictly under `1 MB`. When $`\mathbf{S}_0`$ PE folds `main` all the way down to constant `stdout`/`stderr` writes and an exit code, Tier-0 static-syscall Linux ELF64 emission (`x86_64` / `aarch64`) elides `libc` and the runtime completely to emit a **`536 B` zero-dependency static executable** (`Hello, World!`).
-- **Target, ISA, and OS specialization (`BuildEnv` / `TargetSpec`):** Build and platform configuration are ordinary typed `S0` records (`BuildEnv` and `TargetSpec`). Every OS and ISA branch is parsed and type-checked on every build; `GuardSelect` evaluates the `S0` condition and erases non-matching target branches completely — eliminating `#ifdef` / `#[cfg]` bit-rot.
-- **Boundary-only NaN canonicalization & 14B inline SSO `Word`:** Domain and boundary staging sink IEEE-754 NaN canonicalization out of hot inner loops (keeping arithmetic branch-free while canonicalizing bit-identically to `0x7ff8_0000_0000_0000` at all 11 observation/boxing boundaries, verified by Lean 4 `F64NanCanonSinkSound`), while strings and bytes `<= 14 B` specialize into a **14-byte inline SSO `Word`** (112-bit register lanes, `12.33x` slicing speedup, `0 B` heap).
-- **Physical unit, taint, and contract erasure:** Physical units (`units("m s^-2")`, affine `units("degC")`), taint labels, `@erased` ghost proof fields, and symbolic/AD unit metadata sit at $`\mathbf{S}_0`$. Once verified and unit conversions are folded (`km -> m` folds to `* 1000.0`), projecting away $`\mathbf{S}_0`$ leaves raw unboxed registers with zero runtime overhead.
+- **Runtime tree-shaking (`< 1 MB` standalone binaries & `568 B` pure-Zed native ELF64 `build`):** Zed's pure-Zed runtime is ordinary library code parameterized by `S0` target guards (`target_os()`, `target_isa()`, and `TargetSpec`: `os`, `arch`, `cores`, `threads_allowed`, `freestanding`, `has_fpu`, `has_pmu`). Passing `--single-core`, `--no-threads`, or `--freestanding` specializes over `TargetSpec` and prunes unreachable arms, dropping unused subsystems (`pthreads`, work-stealing, `BigInt`, DBSP, hardware PMU) to `0 B`, downgrading single-core and WASI reference counting from atomic to non-atomic without maintaining a separate `no_std` fork, and keeping stripped standalone executables strictly under `1 MB`. Pure-Zed **`zedc_full` native ELF64 `build`** emits standalone `x86_64-linux` executables down to **`568 B`** (`0` `PT_INTERP`, `0` `DT_NEEDED`, direct Linux syscalls when $`\mathbf{S}_0`$ PE folds `main` to constant output).
+- **Cross-Platform Guard Tree-Shaking (`target_os()`, `target_isa()`, `TargetSpec`):** Build and platform configuration are ordinary typed `S0` target queries (`target_os()`, `target_isa()`, `BuildEnv`, and `TargetSpec`). Every OS and ISA branch is parsed and type-checked on every host build; compile-time `S0` folding via `GuardSelect` + IR tree-shaking **erases 100% of unselected OS/ISA branches, string literals, and platform adapters to `0 B` per binary** — eliminating `#ifdef` / `#[cfg]` bit-rot across all **9/9 Cross-OS × Cross-ISA CI** targets (including nanosecond timer adapters: Linux vDSO `CLOCK_MONOTONIC`, macOS `CLOCK_UPTIME_RAW`, Windows 128-bit QPC, WASI `clock_time_get`).
+- **Boundary-only NaN canonicalization, exact Payne–Hanek `elem_cr` & 14B inline SSO `Word`:** Domain and boundary staging sink IEEE-754 NaN canonicalization out of hot inner loops (keeping arithmetic branch-free while canonicalizing bit-identically to `0x7ff8_0000_0000_0000` at all 11 observation/boxing boundaries, verified by Lean 4 `F64NanCanonSinkSound`) alongside exact Payne–Hanek `<= 0.5 ULP` elementary math (`elem_cr`), while strings and bytes `<= 14 B` specialize into a **14-byte inline SSO `Word`** (112-bit register lanes, `12.33x` slicing speedup, `0 B` heap).
+- **Physical unit, taint, and `@refines(by:)` / `lemma(p)` erasure:** Physical units (`units("m s^-2")`, affine `units("degC")`), taint labels, `@erased` ghost proof fields, **`@refines(by:)`** proof witnesses, **`S0`-erased `lemma(p)`** declarations, and symbolic/AD unit metadata sit at $`\mathbf{S}_0`$. Once verified and unit conversions are folded (`km -> m` folds to `* 1000.0`), projecting away $`\mathbf{S}_0`$ leaves raw unboxed registers with **`0 B` runtime overhead**.
 - **Futamura projections, dual-strategy lowering, and runtime staging:** One generic or shape-polymorphic function specializes via `mix` when type descriptors or matrix dimensions are $`\mathbf{S}_0`$, and lowers cleanly through witness/stride descriptors when dynamic. Declarative `struct ... grammar` codecs, format strings, regex matchers, HTTP/gRPC routers, and static bijective maps (`K <-> V`) are pure Zed interpreters that `mix` specializes via **Futamura's first projection** ($`\text{mix}(\text{interp}, \text{spec})`$) into straight-line native loops and zero-heap `.rodata` tables — while runtime `compile(...)` and Zed's **inverse-Futamura** shared `ZirModule` pipeline (`interpret_source`, `compile_source`, `interpret_zir`, `compile_zir_to_native`) reuse the exact same verified IR for dynamic staging and live binary evolution.
 - **Zero-silent-degradation `OptFallback` ledger (`zedc opt-audit`):** Whenever `mix`, PE specialization, bounds elimination, fusion, or SIMD vectorization declines a fast path (e.g., hitting `StageLimits(W, M)`, `K_spec`, dynamic bounds, or shared RC), `zed/selfhost/opt/fallback_ledger/` records a structured, span-anchored `OptFallback` entry across **11 typed `FallbackLoss` classes** (`#onePass`, `#unsimplified`, `#partlySimplified`, `#plainFrame`, `#unspecialized`, `#sharedRc`, `#outgrown`, `#calledExternal`, `#boundsDynamic`, `#simdDeclined`, `#fusionDeclined`) with deterministic total ordering for parallel worker merges — surfaced via `zedc opt-audit` and LSP inlay hints so no specialization regression can ever hide silently.
 - **`S0` PE folding of static LSP/compiler inputs vs. dynamic dirty cones (`zedc_full` + `stage/reactive`):** The compiler and LSP themselves run on Zed's unified Reactive Programming DAG (`zed/selfhost/stage/reactive/` wired directly into `zedc_full` and `zed/selfhost/zedc/lsp_rp_watcher/`). `StaticInputs` (prelude content hash, `SyntaxMode`, compiler strictness/config) fold once at $`\mathbf{S}_0`$/$`\mathbf{I}_1`$, while live dynamic inputs (`#disk` files and `#overlay` editor buffers) are hashed and diffed per wave into **unchanged units** (`0` recomputation, reused verbatim) vs. **changed dirty roots**. `stage/reactive` (`planner.zed`, `lattice.zed`, `memo_plan.zed`, `cost.zed`, `effects.zed`, `DOM_REACTIVE_PLAN_V1`) computes the deterministic `ReactivityPlan` across `ReactivityProfile` tiers (`balanced`, `playground`, `throughput`, `tiny`), and `lsp_rp_watcher` propagates only the cycle-safe topological `DirtyCone` — halting downstream work immediately via **export-signature early cutoff** and splicing updated `UnitAstSlice`s into the live `LspModel` via `ast_splicer` with exact `SpliceTelemetry`.
@@ -51,7 +51,7 @@ Because type checking and partial evaluation depend on each other (types can dep
 
 ## 3. Concrete Before / After Examples
 
-### 3.1 Platform Specialization: `#ifdef` / `#[cfg]` vs. Typed `BuildEnv` / `TargetSpec` PE
+### 3.1 Cross-Platform Guard Tree-Shaking: `#ifdef` / `#[cfg]` vs. `target_os()` / `target_isa()` / `TargetSpec` PE
 
 In **C/C++** and **Rust**, conditional compilation uses a separate preprocessor or attribute dialect that strips inactive tokens before type checking, so a typo in a non-host OS branch silently rots until CI runs on that OS.
 
@@ -66,25 +66,20 @@ In **C/C++** and **Rust**, conditional compilation uses a separate preprocessor 
 #endif
 ```
 
-**After (Zed — ordinary typed `match` on `S0` `TargetSpec`, dead arms erased by `GuardSelect`):**
+**After (Zed — ordinary typed `match` on `S0` `target_os()` / `target_isa()` / `TargetSpec`, 100% of unselected branches, strings, and platform adapters erased to `0 B`):**
 
-<pre><code><i>// Zed: every branch is type-checked on every host; GuardSelect prunes dead OS arms at S0.</i>
-<i>// Unreachable target imports, capability grants, and runtime helpers drop to 0 bytes.</i>
-<b>struct</b> <b>TargetSpec</b> {
-  os: <b>#macos</b> | <b>#linux</b> | <b>#windows</b> | <b>#wasi</b>,
-  arch: <b>#aarch64</b> | <b>#x86_64</b>,
-}
-
-pick_page_size(target: <b>TargetSpec</b>) -&gt; <b>int</b> {
-  <b>match</b> target.os {
-    <b>#macos</b> -&gt; <b>if</b> target.arch == <b>#aarch64</b> <b>then</b> 16384 <b>else</b> 4096,
+<pre><code><i>// Zed: every branch is type-checked on every host; S0 folding erases 100% of</i>
+<i>// unselected OS/ISA branches, strings, and platform adapters to 0 B per binary.</i>
+pick_page_size() -&gt; <b>int</b> {
+  <b>match</b> target_os() {
+    <b>#macos</b> -&gt; <b>if</b> target_isa() == <b>#aarch64</b> <b>then</b> 16384 <b>else</b> 4096,
     <b>#linux</b> -&gt; 4096,
     <b>#windows</b> -&gt; 4096,
     <b>#wasi</b> -&gt; 65536,
   }
 }</code></pre>
 
-When compiling for `aarch64-macos`, PE folds `pick_page_size(target)` to the literal constant `16384` and erases all other OS branches — while still type-checking every branch on Linux, macOS, and Windows builds alike.
+When compiling for `aarch64-macos`, `S0` PE folds `pick_page_size()` to the literal constant `16384` and erases all other OS/ISA branches, strings, and adapters to `0 B` — while still type-checking every branch on Linux, macOS, Windows, and WASI builds alike.
 
 ---
 
@@ -215,15 +210,15 @@ make_threshold_filter(cutoff: <b>int</b>) -&gt; (<b>int</b> -&gt; <b>bool</b>) =
 
 ---
 
-### 3.5 Monolithic Runtime & `no_std` Forks vs. Slim PE Runtime (`< 1 MB` Down to `536 B`)
+### 3.5 Monolithic Runtime & `no_std` Forks vs. Slim PE Runtime (`< 1 MB` Down to `568 B`)
 
 Traditional languages either link a large monolithic runtime archive (GC, thread pool, reflection, formatting tables) into every binary or force the ecosystem to maintain a parallel `no_std` / embedded fork.
 
-In Zed, the runtime is parameterized by `BuildEnv` and `TargetSpec` at $`\mathbf{S}_0`$:
+In Zed, the runtime is parameterized by `target_os()`, `target_isa()`, `BuildEnv`, and `TargetSpec` at $`\mathbf{S}_0`$:
 
 - A `--single-core`, `--no-threads` (`#noThreads` single-core specialization), `--freestanding`, or `wasm32-wasip1` / `wasm32-wasi` build specializes with `threads_allowed = false`, pruning the work-stealing thread pool (`0 B`) and lowering reference-count updates to plain non-atomic increments/decrements.
 - A program that never uses `BigInt`, DBSP streams, or hardware PMU counters prunes those runtime packages completely (`0 B`), producing stripped standalone native executables strictly below `1 MB` with zero leaked compiler symbols.
-- When $`\mathbf{S}_0`$ PE folds `main(m: MainArgs)` down to constant `stdout`/`stderr` writes and a constant exit status (such as `m.stdout <- "Hello, World!\n";`), Tier-0 static-syscall Linux ELF64 emission (`x86_64` and `aarch64`) elides `PT_INTERP`, `libc`, and the runtime altogether — emitting a **`536 B` zero-dependency static executable** backed directly by raw `SYS_write` (with `EINTR` + short-write retry) and `SYS_exit_group` syscalls.
+- Pure-Zed **`zedc_full` native ELF64 `build`** emits standalone `x86_64-linux` executables down to **`568 B`** (`0` `PT_INTERP`, `0` `DT_NEEDED`, direct Linux syscalls when $`\mathbf{S}_0`$ PE folds `main` to constant output).
 
 ---
 
@@ -305,15 +300,15 @@ Because `q8_dot_fused`, `online_softmax_denom`, and `vmap_f64` are ordinary pure
 
 | Traditional Siloed Mechanism | Common Languages | What It Really Is | How Zed Unifies It via PE |
 | --- | --- | --- | --- |
-| `#ifdef`, `#[cfg]`, build tags | C, C++, Rust, Go | Untyped textual/AST pruning of compile-time flags | Type-checked `S0` `BuildEnv` & `TargetSpec` records pruned by `GuardSelect` |
+| `#ifdef`, `#[cfg]`, build tags | C, C++, Rust, Go | Untyped textual/AST pruning of compile-time flags | Type-checked `S0` `target_os()`, `target_isa()`, `BuildEnv`, & `TargetSpec` guards erasing 100% of unselected branches, strings, & adapters to `0 B` |
 | `constexpr`, `const fn`, `comptime` | C++, Rust, Zig | Restricted subset of the language evaluated at `S0` | Any pure Zed function runs at `S0` under deterministic `StageLimits(W, M)` |
 | Templates, monomorphization, `const generics` | C++, Rust | Compile-time specialization over `S0` types/constants | Stage-polymorphic `mix` + `SpecMask` + Dual-Strategy Lowering |
 | Static typechecker vs. runtime guards | TypeScript, Python, Java | Split checking: compile-time vs. always-runtime | Unified Domain PE over `domains` and `T \| #failureAtom` (with `@sentinel` discipline) |
 | JIT tracing & inline caches | Java (HotSpot), Python, JS | Late dynamic specialization over hot runtime values | `ChangeStratum` hoisting (`I1`/`L_d`) + explicit `@reactive` / `mix` |
 | Proc-macros, `protoc`, `yacc`, regex JITs | Rust, C++, Java | Ad-hoc staging / Futamura 1st projection | Pure-Zed interpreters (`struct ... grammar`, codecs, routers) specialized by `mix` |
-| Type families, rewrite rules, phantom types | Haskell, Rust | Encoding `S0` metadata inside the type system | First-class `S0` facets (`units(...)`, taint, `@erased` proofs) erased after checking |
-| Monolithic runtime vs. `no_std` forks | Go, Java, Rust | Manually maintaining separate runtime builds per target | `TargetSpec`-parameterized pure-Zed Slim Runtime tree-shaken to `0 B` unused (`< 1 MB` stripped; `536 B` static-syscall Linux ELF64) |
-| Manual caches, IDE servers & reactive frameworks | JS, Java, Python, Rust | Ad-hoc memoization of partially invariant computations | Unified `stage/reactive` RP-DAG (`S0` static input folding, `I1`/`L_d` hoist, `W_D` `DirtyCone` early cutoff & `ast_splicer` in `zedc_full`) |
+| Type families, rewrite rules, phantom types | Haskell, Rust | Encoding `S0` metadata inside the type system | First-class `S0` facets (`units(...)`, taint, `@refines(by:)` + `S0`-erased `lemma(p)`, `@erased` proofs) erased after checking |
+| Monolithic runtime vs. `no_std` forks | Go, Java, Rust | Manually maintaining separate runtime builds per target | `TargetSpec`-parameterized pure-Zed Slim Runtime tree-shaken to `0 B` unused (`< 1 MB` stripped; `568 B` pure-Zed `zedc_full` native ELF64 `build`) |
+| Manual caches, IDE servers & reactive frameworks | JS, Java, Python, Rust | Ad-hoc memoization of partially invariant computations | Unified `stage/reactive` RP-DAG (`S0` static input folding, `I1`/`L_d` hoist, `W_D` RP-DAG dynamic-input dirty-cone LSP AST splicing in `zedc_full`) |
 | Silent compiler/JIT bailouts | C++, Java, Python | Unreported optimization or specialization failures | Structured **`OptFallback` ledger** (`zedc opt-audit`, 11 typed `FallbackLoss` classes, LSP inlay hints, CI budgets) |
 | ML kernel fusion & tracing JITs | Python (PyTorch/JAX), C++/CUDA | Staging quantization, reduction, and batching loops into fused kernels | Pure-Zed loops (fused quant GEMM, online softmax, `vmap`) specialized by `S0` PE & compiler pushdown |
 

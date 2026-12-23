@@ -215,6 +215,7 @@ nested_sum(n: <b>int</b>[1..=10000], u: <b>int</b>[1..], r: <b>int</b>[0..&lt;10
 Every core domain and constraint solver in `zed-domains` runs in **provably polynomial time (targeting $`O(n \log n)`$)** with **zero wall-clock timeouts, zero heuristic iteration caps, and zero online NP-complete SMT**. Acceptance, rejection, and `DomainRefusal` (with concrete counterexamples and repair menus) are strictly invariant to declaration order, variable naming, and CPU speed.
 
 ### 4.1 What the Checker Certifies Automatically (12 Abstract Domains)
+
 | Domain / Solver | Representation & Complexity | Certified Facts & Examples |
 | --- | --- | --- |
 | **Set-Theoretic Types** | Hash-consed canonical DNF + `CarrierMask` | Subtyping, disjointness, exhaustiveness, dead-arm pruning |
@@ -482,6 +483,7 @@ Zed is engineered from first principles to match or beat `-O3` C on single-core 
 
 ## 10. Supported Backends, ISAs, Hardware Accelerators, and 7 Compilation Targets
 ### 10.1 Four Compiler Backends & 6 Native Targets + `wasm32-wasip1`
+
 | Backend | Architecture & Role |
 | --- | --- |
 | **Pure-Zed Self-Hosted (`zed/backend/`, `23/23` sealed packages)** | 100% pure Zed **3-tier unified-ABI x86-64/ARM64 codegen (`#baseline`, `#quick`, `#o3`)** with block parameters, Wimmer–Franz $O(N \log N)$ linear-scan regalloc + coalescing, Rideau–Leroy **`CheckAlloc`** (`check_alloc` / `arm64_validate_alloc`) + certified `#baseline` fallback & `TierTelemetry`, `MOp` post-emit verifier, concrete post-link stack-depth verifier (`stack_and_frames`), binary FFI `.init_array` static-constructor ban (`ffi_ctor_and_sig`), and **built-in ELF64, Mach-O 64 (chained fixups + ad-hoc `LC_CODE_SIGNATURE`), PE32+/COFF (`IAT`/SEH), and Wasm32 linkers** — cross-compiling all 6 native targets + `wasm32-wasip1` from any host with zero external SDKs. |

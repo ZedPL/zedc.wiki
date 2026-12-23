@@ -162,20 +162,20 @@ Zed offers three things in its place:
 2. **Read a value at a named step.** At step `t` of a loop, `x'` is the value computed at step `t`, `x` is the value from step `t-1` (at step 0, the value `initial` gives), and `sim::frames[t - k].x` is the value from `k` steps back. Each names exactly one value:
 
    <pre><code>sim = <b>loop</b> t {
-  <b>while</b> t &lt; maxSteps;
-  <b>initial</b> .pos = p0;
-  <b>initial</b> .vel = v0;
-  pos' = pos + vel * dt;
-  vel' = vel + a(pos) * dt;
-  <b>until</b> pos'.x &gt; bound;
-};</code></pre>
+     <b>while</b> t &lt; maxSteps;
+     <b>initial</b> .pos = p0;
+     <b>initial</b> .vel = v0;
+     pos' = pos + vel * dt;
+     vel' = vel + a(pos) * dt;
+     <b>until</b> pos'.x &gt; bound;
+   };</code></pre>
 
    Each step is one *generation*. `pos'` in one step is `pos` in the next. So `pos` and `vel` look like variables updated in place, but every read refers to one fixed step. Leading `.` controls what the loop exposes as fields on its final-frame record (`initial .pos = p0;` exposes `sim.pos`, and a top-level `.pos' = ...;` exposes `sim.pos'`), while omitting `.` keeps state private so you can return one final value directly via a trailing expression (`pos'`; bare `pos` reads step `t - 1`). Struct methods work the same way: calling `inst*.method(args)` invokes an ordinary pure method (no `mut` keyword) that returns the updated struct (`this with { ... }`) or a `(new_state, return_val)` pair, which loop SROA and Perceus `RC == 1` reuse compile to zero-allocation in-place updates. After the loop, `sim.pos` is the final position, and `sim::frames` is the whole history, keyed by step number. Reading the whole history needs a proved bound on the number of steps, which `while t < maxSteps` gives; the test on `pos'.x` alone ends the loop but bounds no count.
 
 3. **Push values to a collection that combines them with a declared operation.** In the word-length histogram, every word pushes 1 to the bucket for its length, and each bucket adds what it receives. The order in which the 1s arrive does not matter, since `+` is associative and commutative:
 
    <pre><code>hist: <b>int</b> -&gt;? <b>int</b> <b>with</b> reducer((+));
-<b>for</b> w <b>in</b> words { hist[w.len] &lt;- 1; };</code></pre>
+   <b>for</b> w <b>in</b> words { hist[w.len] &lt;- 1; };</code></pre>
 
    `<-` is the push operator. `int ->? int` says `hist` maps some `int` keys to `int` values, and `reducer((+))` says how several values pushed to the same key are combined. No reader sees `hist` until every push to it is done.
 

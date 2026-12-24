@@ -9,8 +9,8 @@
 Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Windows Authenticode signed, SLSA provenance) installs **`zedc`**, **`zedi`**, and **`zedsh`** (see [INSTALL.md](https://github.com/ZedPL/zedc/blob/main/INSTALL.md) for all platform package managers and [Command-Line Options](Command-Line-Options) for the complete flag reference):
 
 - **`zedc`** — compiler, formatter (`fmt`), test/bench/cover/sim/profile, AST search (`query --ast-match`), proof/cache/opt-audit tools, LSP (`zedc lsp`), and 20-tool MCP server (`zedc mcp` / `zedc mcp install`).
-- **`zedi`** (*"Jedi"*) — standalone interpreter, JIT script runner, and interactive REPL: `zedi` (REPL), `zedi <script.zed> [args...]` (fast JIT default; `--interp` pure ZIR interpreter), `zedi -e '<expr>'`, `zedi -` (stdin), and `#!/usr/bin/env zedi` shebangs.
-- **`zedsh`** — interactive & scripting shell (`zedsh`, `zedsh -c '<code>'`, `zedsh <script.zed>`, `#!/usr/bin/env zedsh`, `-l`/`--login` `/etc/shells` support) featuring single-stream `|` pipelines with explicit `with prop: val` / `with stderr:` routing and `=>` sinks, plus Unix-structured paths (`/c/...`, `//srv/sh/...`) even on Windows.
+- **`zedi`** (*"Jedi"*) — standalone interpreter, JIT script runner, and interactive REPL: `zedi` (REPL), `zedi <script.zed> [args...]` (fast JIT default; `--interp` pure ZIR interpreter), `zedi -e '<expr>'`, `zedi -` (stdin), and `#!/usr/bin/env zedi` shebangs. See the dedicated **[`zedi` & `zedsh` Scripting & Shell Guide](Zedi-and-Zedsh)**.
+- **`zedsh`** — interactive & scripting shell (`zedsh`, `zedsh -c '<code>'`, `zedsh <script.zed>`, `#!/usr/bin/env zedsh`, `-l`/`--login` `/etc/shells` support) featuring single-stream `|` pipelines with explicit `with prop: val` / `with stderr:` routing and `=>` sinks, plus Unix-structured paths (`/c/...`, `//srv/sh/...`) even on Windows. See **[`zedi` & `zedsh` (with 12 Bash-to-Zed examples)](Zedi-and-Zedsh)**.
 
 ```bash
 # Linux / macOS (SHA-256 verified)          # Windows PowerShell (SHA-256 verified)

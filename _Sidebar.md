@@ -5,13 +5,14 @@
 - **[2. Language Guide](Language-Guide)**
 - **[3. Features](Features)**
 - **[4. Command-Line Options](Command-Line-Options)**
-- **[5. Partial Evaluation](Partial-Evaluation)**
-- **[6. Unified Memory Plan](Unified-Memory-Plan)**
-- **[7. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
-- **[8. Tooling, `zedi`/`zedsh`, AST Search & MCP](Tooling-and-MCP)**
-- **[9. Verification & Formal Proofs](Verification)**
-- **[10. Installing & Bootstrapping](Bootstrapping)**
-- **[11. Fuzzing, VOPR & Concolic Testing](Fuzzing-and-Concolic-Testing)**
+- **[5. `zedi` & `zedsh` (Scripting & Shell Guide)](Zedi-and-Zedsh)**
+- **[6. Partial Evaluation](Partial-Evaluation)**
+- **[7. Unified Memory Plan](Unified-Memory-Plan)**
+- **[8. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
+- **[9. Tooling, AST Search & MCP](Tooling-and-MCP)**
+- **[10. Verification & Formal Proofs](Verification)**
+- **[11. Installing & Bootstrapping](Bootstrapping)**
+- **[12. Fuzzing, VOPR & Concolic Testing](Fuzzing-and-Concolic-Testing)**
 
 ---
 

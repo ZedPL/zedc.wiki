@@ -14,6 +14,8 @@ Every official Zed release ships three unified command-line tools (all powered b
 
 ## Key Features
 
+> **Note on code examples:** The examples below are concise excerpts illustrating both shipped features and constructs from the full Zed specification (`design/`). Some excerpts omit surrounding type/helper stubs or use post-`v0.9.0` pure-Zed syntax, so they may need stub declarations or a build newer than `v0.9.0` to run directly through `zedc check`.
+
 ### Performance & Automatic Optimization
 
 * [**Automatically parallelizes all code**](https://github.com/ZedPL/zedc/wiki/Features#automatically-parallelizes-all-code): generates race-free code that optimally parallelizes across all available cores, whether CPUs, GPUs, or beyond (FPGAs and future clusters).
@@ -86,7 +88,7 @@ The compiler automatically extracts and schedules parallelism across every level
 // Ordinary pure Zed: zero threads, locks, or async coloring.
 // Independent tiles, associative `>< (+)` reductions, and scatter-by-key
 // buckets automatically parallelize across all available cores (or GPU/FPGA).
-parallel_word_stats(chunks: [[Utf8String]], min_len: int) -> { total: int, by_len: int -> int } {
+parallel_word_stats(chunks: [[Utf8String]], min_len: int) -> { total: int, by_len: int ->? int } {
     per_chunk = for chunk in chunks {
         filtered = chunk.where(w -> w.len >= min_len);
         .count = filtered.len;
@@ -406,7 +408,7 @@ passes_all_gates(tx: LedgerBatch) -> bool =
 // Speculates across cores in chunks, cancels higher-index work immediately upon finding
 // the smallest prime >= n, and always returns the exact left-to-right first witness.
 first_prime_from(n: int[2..]) -> int | #notFound =
-    (for i in n.. { i }).where(is_prime).first;
+    (for i in n.. { i }).where(is_prime).first else #none -> #notFound;
 ```
 
 ### Built-In Spreadsheet-Style Incrementality
@@ -472,7 +474,7 @@ Every generation loop in Zed is a formal state machine closely analogous to **TL
 // Because only the previous frame (`sim::len - 2`) is read, retention analysis keeps
 // an exact 2-slot rolling window — and drops to 0 B if `::frames` is never read.
 apply_edits_with_undo(initial_doc: Doc, edits: [Edit]) -> { current: Doc, previous: Doc } {
-    sim = loop t {
+    sim = loop t with bound(edits.len) {
         initial .doc = initial_doc;
         while t < edits.len;
         e = edits[t] else #outOfBounds -> @sentinel noop_edit();
@@ -540,7 +542,7 @@ rate_or_code(divisors: [int], slot: int, stale: bool) -> int {
 }
 
 // Disjoint domain-atom rewrite needs zero annotation; double-ended conditional `@sentinel`.
-find_user(users: Utf8String -> int, uid: Utf8String) -> int | #userNotFound =
+find_user(users: Utf8String ->? int, uid: Utf8String) -> int | #userNotFound =
     users[uid] else #notFound -> #userNotFound;
 
 clamped_at(xs: [int], i: int) -> int =
@@ -654,8 +656,12 @@ Timing side channels in cryptographic code routinely survive code review because
 // Zero secret-dependent branches or memory addresses survive optimization or codegen;
 // secret registers and stack slots are wiped automatically on return.
 @cryptosafe(#secret)
-ct_swap_word(swap: int with taint(#secret), a: int, b: int) -> (int, int) {
-    mask = 0 - bitAnd(swap, 1);
+ct_swap_word(
+    swap: int[0..=1] with taint(#secret),
+    a: int[0..=4294967295],
+    b: int[0..=4294967295],
+) -> (int, int) {
+    mask = 0 - swap;
     diff = bitAnd(bitXor(a, b), mask);
     (bitXor(a, diff), bitXor(b, diff))
 }

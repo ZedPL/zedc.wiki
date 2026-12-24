@@ -87,10 +87,8 @@ The compiler automatically extracts and schedules parallelism across every level
 parallel_word_stats(chunks: [[Utf8String]], min_len: int) -> { total: int, by_len: int -> int } {
     per_chunk = for chunk in chunks {
         filtered = chunk.where(w -> w.len >= min_len);
-        {
-            count: filtered.len,
-            hist: filtered.group(w -> w.len).map(g -> g.count),
-        }
+        .count = filtered.len;
+        .hist = filtered.group(w -> w.len).map(g -> g.count);
     };
     // Associative exact integer addition lowers to an O(log n)-span parallel tree.
     .total = per_chunk.map(c -> c.count) >< (+) else #empty -> @sentinel 0;
@@ -144,9 +142,9 @@ fib_builder(n: int[0..=16384]) -> int {
 }
 
 // 4. 2D array-builder recurrence (weighted grid path) -> automatic rolling 1D row + SIMD diagonal.
-grid_best(w: [[int]], h: int[1..], cols: int[1..]) -> int {
+grid_best(w: [int; h, cols], h: int[1..], cols: int[1..]) -> int {
     dp[i in 0..<h, j in 0..<cols] =
-        (w[i][j] else #outOfBounds -> @sentinel 0)
+        w[i, j]
             + if i == 0 && j == 0 { 0 }
               else if i == 0 { dp[0, j - 1] else #notFound -> @sentinel 0 }
               else if j == 0 { dp[i - 1, 0] else #notFound -> @sentinel 0 }

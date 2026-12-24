@@ -120,8 +120,11 @@ Both surface forms lower through the exact same certified recurrence and $d$-D a
 | **1D constant-coefficient linear ($L \le 4$)** — e.g., `fib(n)` | Companion-matrix binary exponentiation | $O(L^3 \log n)$ time, $O(1)$ space (even for 100+-digit `BigInt`!) |
 | **1D general bounded-lag ($L \le 8$)** — e.g., `f(n - 1) + f(n - 2) + n` | Rolling $L$-register `Theta` loop (`0 B` heap) | $O(n)$ time, $O(1)$ registers |
 | **$d$-D bounded-lag ($d \ge 2$)** — e.g., Levenshtein `lev(i, j)`, 2D/3D LCS, 4D hypergrid, skewed stencils | Separating hyperplane normal $\mathbf{n}$ ($\mathbf{n} \cdot \mathbf{d}_k \ge 1$) + unimodular shear $U \in GL_d(\mathbb{Z})$ ($\det U = \pm 1$) + intra-hyperplane SIMD strip $\mathbf{v} \in \ker(\mathbf{n})$ | $O(\prod N_r)$ time, $O(N^{d-1})$ frontier ring buffer + multicore tiled wavefront |
+| **Interval / optimal-parenthesization DP** — e.g., matrix-chain multiplication $m[i, j] = \min_{i \le k < j} (m[i, k] + m[k + 1, j] + d_i d_{k+1} d_{j+1})$ | Length-ordered upper-triangular DP; chains $> 50$ matrices chunked into runs of $\le 50$ | $O(n^3)$ for $n \le 50$; strictly **$O(N)$ linear** for $N > 50$, $O(\min(n, 50)^2)$ table |
 
 Because $\mathbf{n} \cdot \mathbf{v} = 0$ while $\mathbf{n} \cdot \mathbf{d}_k \ge 1$, every cell along a SIMD strip $\mathbf{p}, \mathbf{p} + \mathbf{v}, \dots, \mathbf{p} + (W-1)\mathbf{v}$ and every tile on the same hyperplane wave $w = \mathbf{n} \cdot \mathbf{t}$ is **mathematically data-race-free**. Tight 2D DP problems (like Levenshtein edit distance) lower straight to stack-resident ping-pong / 2×-skewed ring buffers with register-pinned recurrences (`0 B` heap), beating hand-tuned `gcc -O3` while scaling across cores above the `65,536`-cell work quantum.
+
+Zed even deploys the **matrix-chain parenthesization DP** inside its own compiler optimizer and vector/matrix/tensor libraries: because matrix multiplication is associative (unconditionally over exact rings and semirings, and under `@approx` on IEEE-754 floats), multiplying $A_{10\times 100} B_{100\times 5} C_{5\times 50}$ as $(AB)C$ costs $75{,}000$ scalar multiply-adds while $A(BC)$ costs only $7{,}500$ ($10\times$ fewer), and multiplying a chain of matrices by a column vector $A B C v$ automatically right-associates to $A(B(Cv))$ ($O(n^2)$ instead of $O(n^3)$). To keep compile-time and runtime planning strictly **linear $O(N)$** even on huge expressions, Zed runs the exact $O(n^3)$ DP over windows of up to **50 matrices** (`MAX_CHAIN_WINDOW = 50`) and breaks any longer sequence into contiguous runs of up to 50 whose resulting block shapes are then grouped recursively.
 
 ```zed
 // 1. Recursive 1D linear recurrence -> O(log n) companion-matrix exponentiation (exact BigInt!).
@@ -158,6 +161,23 @@ grid_best(w: [int; h, cols], h: int[1..], cols: int[1..]) -> int {
                   max(up, left)
               };
     dp[h - 1, cols - 1] else #notFound -> @sentinel 0
+}
+
+// 5. Interval DP (Matrix-Chain Multiplication): dims d[0..=n] where matrix i has shape d[i] x d[i+1].
+//    Recurrence: m[i, i] = 0;  m[i, j] = min_{i <= k < j} (m[i, k] + m[k + 1, j] + d[i]*d[k + 1]*d[j + 1]).
+//    Compiles to an O(n^3) length-ordered upper-triangular DP; Zed's tensor/matrix libraries run this
+//    over windows of <= 50 matrices (breaking chains > 50 into runs of up to 50) for O(N) planning.
+matrix_chain_min_ops(d: [int], n: int[1..=50]) -> int {
+    mc[i in 0..<n, j in i..<n] =
+        if i == j { 0 }
+        else {
+            (for k in i..<j {
+                left = mc[i, k] else #notFound -> @sentinel 0;
+                right = mc[k + 1, j] else #notFound -> @sentinel 0;
+                left + right + d[i] * d[k + 1] * d[j + 1]
+            }).min() else #empty -> @sentinel 0
+        };
+    mc[0, n - 1] else #notFound -> @sentinel 0
 }
 ```
 
@@ -806,6 +826,7 @@ energy(x: f64 with units("m"), t: f64 with units("s")) -> f64 with units("J") =
 Scientific computing, robotics, graphics, and machine learning depend on multidimensional arrays and geometric algebras that conventional languages relegate to mismatched third-party libraries with runtime shape errors. Zed builds both directly into the core type system:
 
 - **Native $k$-dimensional tensors (`[T; d1, ..., dk]`):** Sugar for nested domain-bounded maps `int[0..<d1] -> ... -> int[0..<dk] -> T`, where each dimension `di` may be an integer expression, `_`, or size variable, and each axis may carry both a **name** (`[f32; n: _, h: 224, w: 224, c: 3]`) and a **physical unit**. Built-in `matmul` contracts the last axis of the left tensor against the first axis of the right tensor — statically rejecting both dimension mismatches and mismatched axis units (with zero implicit broadcasting bugs; elementwise Hadamard product is explicit `(u, v) into (i -> u[i] * v[i])`).
+- **Linear-time optimal matrix-chain parenthesization:** Because matrix multiplication is associative over exact rings/semirings (and under `@approx` on IEEE-754 floats), Zed's tensor optimizer and linear-algebra libraries (`math.matrix_chain`, `linalg.mat_mul_chain`, `ml.torch.tensor.matmul_chain`, `ml.jax.linalg.bmatmul_chain`) automatically group chains of matrix/vector products using the [$O(n^3)$ matrix-chain DP recurrence](https://github.com/ZedPL/zedc/wiki/Features#turns-recurrence-relations-into-optimal-dp-algorithms-automatically) — capped to windows of up to **50 matrices** (`MAX_CHAIN_WINDOW = 50`, breaking longer chains into runs of up to 50 grouped recursively) so choosing the optimal grouping stays strictly **linear $O(N)$** in chain length while avoiding $O(n^3)$ matrix-matrix intermediates when contracting against a vector.
 - **All four Hurwitz normed division algebras:** Native `real` ($\mathbb{R}$), `complex` ($\mathbb{C}$), `quat` ($\mathbb{H}$), and `oct` ($\mathbb{O}$) with arity-overloaded constructors (`quat(re, [i, j, k])` or `quat(w, x, y, z)`; `oct(re, [e1..e7])` or `oct(e0..e7)`), exact carrier laws (non-commutative `quat`, non-associative `oct`, 3D & 7D `cross`), and full `alg_mul`/`alg_add`/`conj`/`re`/`im`/`normSq` + built-in AD differentiation (`grad`/`vjp` over quaternion/octonion dynamics).
 
 ```zed

@@ -261,28 +261,10 @@ for ((i = 1; i <= repeats; i++)); do
 done
 ```
 
-**Zed (`#!/usr/bin/env zedsh` — verified with `zedc check --deny-warnings`, `zedc test`, and `zedsh` today):**
+**Zed (`#!/usr/bin/env zedsh` — using `text.parse_num` from the standard library):**
 ```zed
 #!/usr/bin/env zedsh
-
-/// Parses a strictly positive base-10 integer string.
-parse_pos_int(s: Utf8String) -> int[1..] | #badInt {
-    if s.byte_len == 0 { #badInt } else {
-        st = loop i {
-            initial .acc = 0;
-            initial .ok = true;
-            while i < s.byte_len && ok;
-            b = s.byte_at(i);
-            if b >= 48 && b <= 57 {
-                acc' = acc * 10 + (b - 48);
-            } else {
-                ok' = false;
-            };
-        };
-        n = st.acc;
-        if st.ok && n >= 1 then n else #badInt
-    }
-} test { "3" -> 3, "0" -> #badInt, "abc" -> #badInt }
+import text.parse_num.
 
 main(m: MainArgs) -> int = match m.args[1] {
     #outOfBounds -> {
@@ -292,7 +274,7 @@ main(m: MainArgs) -> int = match m.args[1] {
     name -> {
         rep_str = m.args[2] else #outOfBounds -> @sentinel "3";
         match parse_pos_int(rep_str) {
-            #badInt -> {
+            #invalidNumber | #overflow | #nonPositive -> {
                 m.stderr <- "error: repeats must be a positive integer\n";
                 2
             },
@@ -312,7 +294,7 @@ main(m: MainArgs) -> int = match m.args[1] {
 };
 ```
 
-**Why it's better:** `parse_pos_int` has compile-time return domain `int[1..] | #badInt`, `s.byte_at(i)` inside `while i < s.byte_len` is statically proven in-bounds (zero runtime bounds checks or `else` boilerplate!), and inline `test { ... }` cases run via `zedc test greet.zed` before you ever execute the script.
+**Why it's better:** The standard library (`zed/lib/text/parse_num.zed`) provides strict, overflow-checked parsers (`parse_pos_int`, `parse_uint`, `parse_int`, `parse_f64`, `parse_bool`, `parse_size_bytes`, `parse_duration_ms`, etc.) whose failure atoms (`#invalidNumber | #overflow | #nonPositive`) cannot be silently ignored, while `parse_pos_int_or(rep_str, 3)` covers the common default-value case in one call.
 
 ---
 
@@ -630,30 +612,12 @@ set -euo pipefail
 tail -n +2 services.csv | awk -F, '$2 > 200 { print $1 ": " $2 "ms" }'
 ```
 
-**Zed (`#!/usr/bin/env zedi` — verified with `zedc check --deny-warnings`, `zedc test`, and `zedi` today):**
+**Zed (`#!/usr/bin/env zedi` — using `text.parse_num` from the standard library):**
 ```zed
 #!/usr/bin/env zedi
+import text.parse_num.
 
 struct ServiceRow { name: Utf8String, latency_ms: int }
-
-/// Parses a non-negative base-10 integer string.
-parse_uint(s: Utf8String) -> int[0..] | #badInt {
-    if s.byte_len == 0 { #badInt } else {
-        st = loop i {
-            initial .acc = 0;
-            initial .ok = true;
-            while i < s.byte_len && ok;
-            b = s.byte_at(i);
-            if b >= 48 && b <= 57 {
-                acc' = acc * 10 + (b - 48);
-            } else {
-                ok' = false;
-            };
-        };
-        n = st.acc;
-        if st.ok && n >= 0 then n else #badInt
-    }
-} test { "250" -> 250, "0" -> 0, "nope" -> #badInt }
 
 /// Filters CSV rows (`name,latency_ms`) slower than `threshold_ms`.
 slow_services(csv: Utf8String, threshold_ms: int) -> [ServiceRow] {
@@ -664,7 +628,7 @@ slow_services(csv: Utf8String, threshold_ms: int) -> [ServiceRow] {
         if i > 0 {
             cols = lines[i].trim.split(",");
             if cols.len >= 2 {
-                ms = parse_uint(cols[1].trim) else #badInt -> @sentinel -1;
+                ms = parse_uint(cols[1].trim) else #invalidNumber | #overflow -> @sentinel -1;
                 if ms > threshold_ms {
                     out' = out.push(ServiceRow(name: cols[0].trim, latency_ms: ms));
                 };

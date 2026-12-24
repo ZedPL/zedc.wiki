@@ -1,14 +1,14 @@
 # Tooling, Three Binaries (`zedc`/`zedi`/`zedsh`), AST Search, RP-DAG LSP & MCP
 
-> Complete guide to the multi-call **`zedpl`** toolchain (**`zedc`** compiler/LSP/MCP, **`zedi`** "Jedi" interpreter/JIT/REPL, **`zedsh`** shell) across **16 cross-platform installation channels** (including **Omarchy & Arch Linux** `.pkg.tar.zst` packages on GitHub Releases + `omacom/omarchy-pkgs`), whole-codebase typed AST & type-signature search (`zedc query --ast-match`), native RP-DAG dynamic-input dirty-cone LSP AST splicing, global bounded-LRU build cache (`zedc cache`), optimizer fallback, VOPR simulation, Quartz profiling & proof-trust auditors (`zedc opt-audit`, `zedc sim`, `zedc profile`, `zedc proof --audit`, `zedc kernel-gate`), VS Code extension (`zedpl.zed-language-server`), and the **20-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc).
+> Complete guide to the **`zedpl`** toolchain (**`zedc`** compiler/LSP/MCP, **`zedi`** "Jedi" interpreter/JIT/REPL, **`zedsh`** shell), one-command AI agent setup (`zedc mcp install`), whole-codebase typed AST & type-signature search (`zedc query --ast-match`), native RP-DAG incremental LSP watching, global bounded-LRU build cache (`zedc cache`), optimizer fallback, VOPR simulation, Quartz profiling & proof-trust auditors (`zedc opt-audit`, `zedc sim`, `zedc profile`, `zedc proof --audit`, `zedc kernel-gate`), VS Code extension (`zedpl.zed-language-server`), and the **20-tool LSP-backed MCP `2024-11-05` server** (`zedc mcp`), synced to [`ZedPL/zedc`](https://github.com/ZedPL/zedc).
 
 ---
 
-## 0. Multi-Call Binaries (`zedc`, `zedi`, `zedsh`) & Quick Install (16 Channels)
+## 0. Three Binaries (`zedc`, `zedi`, `zedsh`) & Quick Install
 
-Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Windows Authenticode signed, SLSA provenance) installs the **multi-call `zedc` / `zedi` / `zedsh`** binaries (unified semantics and minimal footprint across all three entrypoints, with pure-Zed `zedc_full` native ELF64 `build` emitting down to `568 B` standalone `x86_64-linux` executables):
+Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Windows Authenticode signed, SLSA provenance) installs **`zedc`**, **`zedi`**, and **`zedsh`** (see [INSTALL.md](https://github.com/ZedPL/zedc/blob/main/INSTALL.md) for all platform package managers and [Command-Line Options](Command-Line-Options) for the complete flag reference):
 
-- **`zedc`** — compiler, formatter (`fmt`), test/bench/cover/sim/profile, AST search (`query --ast-match`), proof/cache/opt-audit tools, LSP (`zedc lsp`), and 20-tool MCP server (`zedc mcp`).
+- **`zedc`** — compiler, formatter (`fmt`), test/bench/cover/sim/profile, AST search (`query --ast-match`), proof/cache/opt-audit tools, LSP (`zedc lsp`), and 20-tool MCP server (`zedc mcp` / `zedc mcp install`).
 - **`zedi`** (*"Jedi"*) — standalone interpreter, JIT script runner, and interactive REPL: `zedi` (REPL), `zedi <script.zed> [args...]` (fast JIT default; `--interp` pure ZIR interpreter), `zedi -e '<expr>'`, `zedi -` (stdin), and `#!/usr/bin/env zedi` shebangs.
 - **`zedsh`** — interactive & scripting shell (`zedsh`, `zedsh -c '<code>'`, `zedsh <script.zed>`, `#!/usr/bin/env zedsh`, `-l`/`--login` `/etc/shells` support) featuring single-stream `|` pipelines with explicit `with prop: val` / `with stderr:` routing and `=>` sinks, plus Unix-structured paths (`/c/...`, `//srv/sh/...`) even on Windows.
 
@@ -16,25 +16,29 @@ Every signed **`zedpl`** release (macOS Developer ID `org.zedpl.*` notarized, Wi
 # Linux / macOS (SHA-256 verified)          # Windows PowerShell (SHA-256 verified)
 curl -fsSL https://zedpl.org/install.sh | sh  # irm https://zedpl.org/install.ps1 | iex
 
-# Package managers (full 16-channel table in Zed-Features & Bootstrapping):
-brew install zedpl/tap/zedpl                  # Homebrew (macOS / Linux)
-omarchy pkg add zedpl-bin                     # Omarchy (via omacom/omarchy-pkgs)
-# Arch Linux / Omarchy: sudo pacman -U zedpl-bin-*.pkg.tar.zst (from GitHub Releases)
-# (Arch AUR is deferred/paused while AUR sign-ups remain closed.)
-winget install ZedPL.Zed                      # WinGet (Windows) | scoop / choco / COPR / .deb / .rpm
-npm install -g @zedpl/cli                     # npm | uv tool install zedpl (PyPI) | nix profile install github:ZedPL/zedc
-code --install-extension zedpl.zed-language-server  # VS Code Marketplace (publisher: zedpl) & Open VSX
+# Install the VS Code / Open VSX extension:
+code --install-extension zedpl.zed-language-server
 ```
 
 ---
 
 ## 1. LSP-Backed MCP `2024-11-05` Server (`zedc mcp`)
 
-`zedc mcp` speaks **Model Context Protocol `2024-11-05`** over stdio (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`), giving both editors and coding agents deterministic, compiler-verified semantic access to Zed workspaces without shelling out or scraping prose.
+Because Zed is a brand-new language, LLMs have little or no Zed code in their pre-training data. `zedc mcp` solves this completely by speaking **Model Context Protocol `2024-11-05`** over stdio (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`), serving the authoritative language authoring prompt, grammar, style guide, CLI reference, and 20 live compiler & LSP semantic tools directly from the `zedc` binary.
+
+### One-Command Auto-Install for AI Agent Harnesses
+
+Run one command to scan your machine (OS-aware across Linux, macOS, and Windows) for installed AI coding harnesses — Claude Code, OpenAI Codex CLI, Gemini CLI, Google Antigravity, Cursor, Windsurf, Claude Desktop, VS Code / GitHub Copilot, OpenCode, Cline, and Roo Code — safely merge the `zed` MCP server entry without overwriting existing settings, and report every updated directory:
 
 ```bash
-zedc mcp
+zedc mcp install
+# Preview changes without writing files:
+zedc mcp install --dry-run
 ```
+
+Restart your agent harnesses afterward so they pick up the `zed` MCP server. Then simply tell your agent to use the `zed` MCP server to develop a project in Zed — the built-in authoring prompt guides it to read the syntax/docs, write thorough tests, and verify until zero warnings or errors remain.
+
+*(To invoke the stdio server directly or configure harnesses manually, run `zedc mcp --root .` or see [INSTALL.md](https://github.com/ZedPL/zedc/blob/main/INSTALL.md#manual-mcp-server-configuration).)*
 
 ### 1.1 The 20 MCP Tools (7 Core + 13 `lsp_*` Semantic Tools)
 
@@ -57,7 +61,7 @@ zedc mcp
 | **LSP (13)** | `lsp_inlay_hints` | Inferred refinement domains, failure atoms (`↑ #atom`), units, ownership modes, `OptFallback` decline notes, and loop readout types |
 | **LSP (13)** | `lsp_code_actions` | Compiler-verified refactors and diagnostic quick fixes |
 | **LSP (13)** | `lsp_rename_preview` | Scope-safe multi-file symbol rename preview before committing edits |
-| **LSP (13)** | `lsp_format` | Zero-drift `CanonFmt(DotAssign)` formatting (`2`-space indent, `<= 110` cols) |
+| **LSP (13)** | `lsp_format` | Zero-drift `CanonFmt(DotAssign)` formatting (`4`-space indent, `<= 110` cols) |
 | **LSP (13)** | `lsp_semantic_tokens` | Exact semantic token stream for syntax highlighting and AST-aware tooling |
 | **LSP (13)** | `lsp_ast_match` | Whole-codebase typed AST pattern & type-signature search backed by LSP custom request `zed/astSearch` (honoring unsaved in-memory LSP buffers) |
 
@@ -120,13 +124,13 @@ Instead of bespoke ad-hoc editor caches, Zed's pure-Zed incremental LSP engine (
 
 ---
 
-## 4. Essential `zedc` CLI Commands (Including Phase D/E/F Audit & Cache Tools)
+## 4. Essential `zedc` CLI Commands
 
-Every `zedc` command supports deterministic JSON output (`--json`) and enforces `DotAssign` canonical syntax (`--dot-assign`). The pure-Zed CLI tooling router (`zed/selfhost/zedc/cli_tools_wire/`) wires all core and verification/audit subcommands behind deterministic RFC-8259 JSON (`zedc.cli_tools_wire.v1`) and fail-closed non-zero exit codes:
+Every `zedc` command supports deterministic JSON output (`--json`); see [Command-Line Options](Command-Line-Options) for the complete flag reference across `zedc`, `zedi`, and `zedsh`:
 
 | Command | Purpose |
 | --- | --- |
-| `zedc fmt <file.zed>` / `zedc fmt --check <file.zed>` | Auto-formats `.zed` files in place (`CanonFmt(DotAssign)`: `2`-space indent, `<= 110` cols, packed consecutive top-level imports, canonical punning `x:`) and verifies structural AST equality before atomic write. |
+| `zedc fmt <file.zed>` / `zedc fmt --check <file.zed>` | Auto-formats `.zed` files in place (`CanonFmt(DotAssign)`: `4`-space indent, `<= 110` cols, packed consecutive top-level imports, canonical punning `x:`) and verifies structural AST equality before atomic write. |
 | `zedc check --deny-warnings --dot-assign <file.zed>` | Full static type, refinement-domain, `@sentinel` (`W_SILENT_SENTINEL` / `W_REDUNDANT_SENTINEL` / `E_MISPLACED_SENTINEL`), facet, taint, `@cryptosafe`, and `W_UNUSED_VALUE` checking. |
 | `zedc doc --test --document-private --strict-links --dot-assign` | Compiles and executes ```` ```zed ```` doctests and enforces zero unresolved `[sym]` cross-links across `//!` and `///` doc comments. |
 | `zedc query --ast-match <PAT>` / `--sig-match <SIG>` / `--holes` | Whole-codebase typed AST & type-signature search (`${var:kind}`, `--slots-json`, `--where-json`, `--json`) and typed `?` hole candidate enumeration (`E_TYPED_HOLE`). |
@@ -157,5 +161,7 @@ Every `zedc` command supports deterministic JSON output (`--json`) and enforces 
 
 - **[Language Guide](Language-Guide)** — Surface syntax, explicit `@sentinel` discipline, statically total `byte_at`/`char_at`, `inst*.method()`, `BiMap`, `struct ... grammar`, nanosecond timers, immutable `Random`, `@refines(by:)` + `lemma(p)`, and packed imports.
 - **[Verification](Verification)** — **`2,241` Lean 4 theorems** (`2,241/2,241` axiom guards, `0` `sorry`, `0` custom axioms), pure-Zed `kernel_gate` & `proof_audit`, `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, 9/9 Cross-OS × Cross-ISA CI, 4-way differential parity, and adversarial SMT fuzzing.
-- **[Bootstrapping](Bootstrapping)** — Installing across all 16 channels (including Omarchy & Arch Linux), running `zedc` `v0.0.1` across all 6 native targets + `wasm32-wasip1`, deterministic parallel builds, and verifying the `7.57s` hermetic fixpoint.
+- **[Command-Line Options](Command-Line-Options)** — Full switch, subcommand, and environment-variable reference for `zedc`, `zedi`, and `zedsh`.
+- **[Features](Features)** — Complete inverted-pyramid catalog of Zed's language, compiler, verification, numeric, and hardware-target capabilities.
+- **[Bootstrapping](Bootstrapping)** — Installing `zedpl`, self-rebuilding across 6 native targets + `wasm32-wasip1`, deterministic parallel builds, and verifying the hermetic fixpoint.
 - **[Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)** — Adversarial testing with `zedc test`, VOPR `zedc sim`, and pure-Zed `libzed.fuzz_smt` / `libzed.smt`.

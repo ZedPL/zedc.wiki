@@ -5,7 +5,7 @@ Most compilers treat **reference-counting overhead elimination** and **cross-fun
 In **Zed**, those passes are projections of **one single compile-time partial evaluation plan** — the **Unified Memory Plan (UMP)** — operating over Zed's acyclic RVSDG IR (`ZirModule`) and explicit data-dependency graph (DDG).
 
 - **Formal Specification:** [`design/05-compilation-and-runtime/10-unified-memory-plan.md`](https://github.com/ZedPL/zedc/blob/main/design/05-compilation-and-runtime/10-unified-memory-plan.md)
-- **Companion Wiki Guides:** [Home](Home) · [Partial Evaluation](Partial-Evaluation) · [Zed Features](Zed-Features) · [Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing) · [Bootstrapping](Bootstrapping)
+- **Companion Wiki Guides:** [Home](Home) · [Partial Evaluation](Partial-Evaluation) · [Features](Features) · [Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing) · [Bootstrapping](Bootstrapping)
 
 ---
 

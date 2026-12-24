@@ -3,14 +3,15 @@
 - **[Home](Home)**
 - **[1. Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma)**
 - **[2. Language Guide](Language-Guide)**
-- **[3. Zed Features](Zed-Features)**
-- **[4. Partial Evaluation](Partial-Evaluation)**
-- **[5. Unified Memory Plan](Unified-Memory-Plan)**
-- **[6. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
-- **[7. Tooling, `zedi`/`zedsh`, AST Search & MCP](Tooling-and-MCP)**
-- **[8. Verification & Formal Proofs](Verification)**
-- **[9. Installing & Bootstrapping (`v0.0.1`)](Bootstrapping)**
-- **[10. Fuzzing, VOPR & Concolic Testing](Fuzzing-and-Concolic-Testing)**
+- **[3. Features](Features)**
+- **[4. Command-Line Options](Command-Line-Options)**
+- **[5. Partial Evaluation](Partial-Evaluation)**
+- **[6. Unified Memory Plan](Unified-Memory-Plan)**
+- **[7. Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)**
+- **[8. Tooling, `zedi`/`zedsh`, AST Search & MCP](Tooling-and-MCP)**
+- **[9. Verification & Formal Proofs](Verification)**
+- **[10. Installing & Bootstrapping](Bootstrapping)**
+- **[11. Fuzzing, VOPR & Concolic Testing](Fuzzing-and-Concolic-Testing)**
 
 ---
 
@@ -18,6 +19,7 @@
 
 - [zedpl.org (Playground)](https://zedpl.org/)
 - [Benchmarks](https://zedpl.org/benchmarks.html)
+- [Install Guide (`INSTALL.md`)](https://github.com/ZedPL/zedc/blob/main/INSTALL.md)
 - [Language Spec (`design/`)](https://github.com/ZedPL/zedc/blob/main/design/README.md)
 - [Authoring Prompt](https://github.com/ZedPL/zedc/blob/main/design/ZED_AUTHORING_PROMPT.md)
 - [Style Guide](https://github.com/ZedPL/zedc/blob/main/docs/ZED_STYLE_GUIDE.md)

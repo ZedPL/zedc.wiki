@@ -240,7 +240,7 @@ zedc audit --idioms --dot-assign --json .
 
 ## Further Reading
 
-- **[Zed Features](Zed-Features)** — Full catalog of Zed's multi-call binaries (`zedc`, `zedi`, `zedsh`), 16 installation channels (including Omarchy & Arch Linux), partial evaluation, streaming fusion, numerics, units, AD, nanosecond timers, immutable `Random`, and 9/9 Cross-OS × Cross-ISA targets.
+- **[Features](Features)** — Full catalog of Zed's multi-call binaries (`zedc`, `zedi`, `zedsh`), 16 installation channels (including Omarchy & Arch Linux), partial evaluation, streaming fusion, numerics, units, AD, nanosecond timers, immutable `Random`, and 9/9 Cross-OS × Cross-ISA targets.
 - **[Unified Memory Plan](Unified-Memory-Plan)** — How `Theta` SROA, Perceus `RC == 1` reuse, `OutcomeDisjointRestitution`, SIMD tag-window `FlatMap`, radix-16 `PMapBTree`, and Law M6 codec fusion execute pure Zed with `0 B` heap.
 - **[Tooling & MCP](Tooling-and-MCP)** — Using `zedc fmt`, `zedc check`, `zedc doc`, `zedc query --ast-match`, `zedc opt-audit`, `zedc sim`, `zedc profile`, `zedc proof --audit`, `zedc cache`, `zedi`, `zedsh`, RP-DAG dynamic-input dirty-cone LSP, and the **20-tool** LSP-backed MCP `2024-11-05` server.
 - **[Verification](Verification)** — **`2,241` zero-trust Lean 4 theorems** (`2,241/2,241` axiom guards, `0` `sorry`, `0` custom axioms), `22/22` closed legacy Rust bootstrap packages, `23/23` sealed pure-Zed backend packages, 9/9 Cross-OS × Cross-ISA CI, 4-way differential parity, and adversarial SMT fuzzing.

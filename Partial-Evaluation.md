@@ -330,7 +330,7 @@ Zed's partial evaluator obeys six strict invariants verified continuously in CI:
 ## Further Reading
 
 - [Language Guide](Language-Guide)
-- [Zed Features Catalog](Zed-Features)
+- [Zed Features Catalog](Features)
 - [Unified Memory Plan](Unified-Memory-Plan)
 - [Verification & Formal Proofs](Verification)
 - [Tooling & MCP](Tooling-and-MCP)

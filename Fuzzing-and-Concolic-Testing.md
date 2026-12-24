@@ -9,7 +9,7 @@ Zed provides **three complementary layers** with zero external solver dependenci
 3. **Pure-Zed Concolic Fuzzing & SMT Libraries (`libzed.fuzz_smt` + `libzed.smt`)** — dynamic byte-taint format inference, generational algebraic/bitvector concolic branch negation, schema-coherent mutation with automatic CRC32/Adler-32/XOR-sum/length recomputation, AFL-style edge-coverage frontier scheduling, `ddmin` / schema-aware 1-minimal shrinking, and a clean-room pure-Zed CDCL SAT + `QF_BV` / `QF_LIA` / `QF_IDL` / `QF_ABV` SMT solver with independently checked LRAT and Farkas proofs.
 
 - **Standard Library (`libzed.fuzz_smt` & `libzed.smt`):** [`ZedPL/libzed`](https://github.com/ZedPL/libzed)
-- **Companion Wiki Guides:** [Home](Home) · [Zed Features](Zed-Features) · [Partial Evaluation](Partial-Evaluation) · [Bootstrapping](Bootstrapping)
+- **Companion Wiki Guides:** [Home](Home) · [Features](Features) · [Partial Evaluation](Partial-Evaluation) · [Bootstrapping](Bootstrapping)
 
 ---
 

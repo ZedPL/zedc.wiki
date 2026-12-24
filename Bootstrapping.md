@@ -2,7 +2,7 @@
 
 This guide provides crystal-clear, reproducible instructions for both everyday builders and independent security auditors, organized from one-command installation to full from-scratch genesis verification:
 
-1. **Install signed multi-call `zedc`, `zedi` ("Jedi"), and `zedsh` across all 16 cross-platform channels** (including **Omarchy & Arch Linux** via `.pkg.tar.zst` packages on GitHub Releases and `omacom/omarchy-pkgs`) or **self-rebuild `v0.0.1` from prebuilt 6-target native + WASI release binaries** (zero Rust toolchain required).
+1. **Install signed multi-call `zedc`, `zedi` ("Jedi"), and `zedsh` across all 16 cross-platform channels** (including **Omarchy & Arch Linux** via `.pkg.tar.zst` packages on GitHub Releases and `omacom/omarchy-pkgs`) or **self-rebuild `zedc` from prebuilt 6-target native + WASI release binaries** (zero Rust toolchain required).
 2. **Cross-compile standalone programs across 9/9 Cross-OS × Cross-ISA CI targets** — Linux/macOS/Windows (`x86_64`/`aarch64`, with Unix-structured Windows paths `/c/...` & `//srv/sh/...`), QEMU (`aarch64`/`riscv64`), and WASI Preview 1 (`wasm32-wasi`) — with zero external platform SDKs via Zed's 3-tier unified-ABI x86-64/ARM64 backends (`regalloc_verify` + Pettis–Hansen PGO layout), `S0` `target_os()`/`target_isa()`/`TargetSpec` guard tree-shaking (`0 B` unselected OS/ISA branches, strings, and platform adapters), and pure-Zed linkers (`zedc_full` native ELF64 `build` down to `568 B`).
 3. **Run the 146-module pure-Zed selfhost verification, benchmark, and parity suites** (`PortCaps = []`) plus deterministic `jobs=1 == jobs=N` parallel compilation (`ZED_COMPILE_JOBS`), Quartz critical-path profiling (`zedc profile`), and the global bounded-LRU build cache (`$ZED_CACHE_DIR`).
 4. **Bootstrap from scratch from the retired legacy Rust genesis compiler (`rust-bootstrap-v0.1`)**, verifying the hermetic bit-identical **`stage1 -> stage2 == stage3` fixpoint (`7.57s` / `4.53 MB` stripped, `2.96×` faster & `5.00×` smaller vs. Cranelift-Speed `stage1` `22.41s` / `22.69 MB`, bit-identical SHA-256)**, Wheeler Diverse Double-Compiling (DDC) equivalence (`zedc verify-fixpoint`), and Lean 4 (`--trust=0`, **`2,241` theorems**, `0` `sorry`, `0` custom axioms) proof-kernel soundness (`zedc kernel-gate`).
@@ -10,13 +10,13 @@ This guide provides crystal-clear, reproducible instructions for both everyday b
 - **Compiler Repository:** <https://github.com/ZedPL/zedc>
 - **Standard Library:** <https://github.com/ZedPL/libzed>
 - **Interactive Docs & Playground:** <https://zedpl.org/>
-- **Companion Wiki Guides:** [Zed Features](Zed-Features) · [Partial Evaluation](Partial-Evaluation) · [Tooling & MCP](Tooling-and-MCP) · [Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)
+- **Companion Wiki Guides:** [Features](Features) · [Partial Evaluation](Partial-Evaluation) · [Tooling & MCP](Tooling-and-MCP) · [Motivations & Design Philosophy](Motivations-and-Design-Philosophy-Behind-Zed)
 
 ---
 
-## 1. Installing `zedpl` (16 Channels) & Building `v0.0.1` from Prebuilt Release Binaries (Zero Rust Toolchain)
+## 1. Installing `zedpl` (16 Channels) & Self-Rebuilding `zedc` from Prebuilt Release Binaries (Zero Rust Toolchain)
 
-Zed `v0.0.1` ships **multi-call signed binaries** — **`zedc`** (compiler / LSP / MCP), **`zedi`** ("Jedi" — interpreter, JIT script runner, interactive REPL), and **`zedsh`** (shell) — packaged across **16 cross-platform installation channels** strictly after all **9/9 Cross-OS × Cross-ISA CI** (Linux/macOS/Windows `x86_64`+`aarch64`, QEMU `aarch64`+`riscv64`, `wasm32-wasi`) gates pass, with **macOS Developer ID signing (`org.zedpl.zedc`, `org.zedpl.zedi`, `org.zedpl.zedsh`) & Apple notarization**, **Windows Authenticode signing**, **SLSA provenance**, and a deterministic `SHA256SUMS.txt` manifest:
+Zed releases ship **multi-call signed binaries** — **`zedc`** (compiler / LSP / MCP), **`zedi`** ("Jedi" — interpreter, JIT script runner, interactive REPL), and **`zedsh`** (shell) — packaged across **16 cross-platform installation channels** strictly after all **9/9 Cross-OS × Cross-ISA CI** (Linux/macOS/Windows `x86_64`+`aarch64`, QEMU `aarch64`+`riscv64`, `wasm32-wasi`) gates pass, with **macOS Developer ID signing (`org.zedpl.zedc`, `org.zedpl.zedi`, `org.zedpl.zedsh`) & Apple notarization**, **Windows Authenticode signing**, **SLSA provenance**, and a deterministic `SHA256SUMS.txt` manifest:
 
 ```bash
 # Universal SHA-256-verified installers (Linux / macOS & Windows PowerShell)
@@ -38,17 +38,17 @@ uv tool install zedpl                                                  # PyPI na
 mise use asdf:ZedPL/asdf-zedpl                                         # mise / asdf
 docker run --rm ghcr.io/zedpl/zedpl:latest --version                   # Docker / GHCR multi-arch OCI
 code --install-extension zedpl.zed-language-server                     # VS Code Marketplace (& Open VSX)
-# Plus APT/RPM (.deb / .rpm) & tar.xz/zip/WASI bundles on GitHub Releases, and CI action `ZedPL/setup-zed@v0.0.1`.
+# Plus APT/RPM (.deb / .rpm) & tar.xz/zip/WASI bundles on GitHub Releases, and CI action `ZedPL/setup-zed@v0.9.0`.
 ```
 
 | # | Target ID | Published Release Archive & Standalone Seed | Binary Format & ABI |
 | --- | --- | --- | --- |
-| 1 | `x86_64-linux` | `zedpl-v0.0.1-x86_64-linux.tar.xz` (`zedc-x86_64-linux`) | ELF64 (`W^X`), SysV AMD64 |
-| 2 | `aarch64-linux` | `zedpl-v0.0.1-aarch64-linux.tar.xz` (`zedc-aarch64-linux`) | ELF64 (`W^X`), AAPCS64 Linux (native + QEMU verified; `riscv64` QEMU verified) |
-| 3 | `x86_64-macos` | `zedpl-v0.0.1-x86_64-macos.tar.xz` (`zedc-x86_64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, SysV AMD64 |
-| 4 | `aarch64-macos` | `zedpl-v0.0.1-aarch64-macos.tar.xz` (`zedc-aarch64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, Apple ARM64 (`x18` reserved) |
-| 5 | `x86_64-windows` | `zedpl-v0.0.1-x86_64-windows.zip` (`zedc-x86_64-windows.exe`) | PE32+ / COFF + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Win64 x64 |
-| 6 | `aarch64-windows` | `zedpl-v0.0.1-aarch64-windows.zip` (`zedc-aarch64-windows.exe`) | PE32+ / COFF ARM64 + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Windows ARM64 (`x18` TEB) |
+| 1 | `x86_64-linux` | `zedpl-v0.9.0-x86_64-linux.tar.xz` (`zedc-x86_64-linux`) | ELF64 (`W^X`), SysV AMD64 |
+| 2 | `aarch64-linux` | `zedpl-v0.9.0-aarch64-linux.tar.xz` (`zedc-aarch64-linux`) | ELF64 (`W^X`), AAPCS64 Linux (native + QEMU verified; `riscv64` QEMU verified) |
+| 3 | `x86_64-macos` | `zedpl-v0.9.0-x86_64-macos.tar.xz` (`zedc-x86_64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, SysV AMD64 |
+| 4 | `aarch64-macos` | `zedpl-v0.9.0-aarch64-macos.tar.xz` (`zedc-aarch64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, Apple ARM64 (`x18` reserved) |
+| 5 | `x86_64-windows` | `zedpl-v0.9.0-x86_64-windows.zip` (`zedc-x86_64-windows.exe`) | PE32+ / COFF + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Win64 x64 |
+| 6 | `aarch64-windows` | `zedpl-v0.9.0-aarch64-windows.zip` (`zedc-aarch64-windows.exe`) | PE32+ / COFF ARM64 + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Windows ARM64 (`x18` TEB) |
 | 7 | `wasm32-wasip1` (`wasm32-wasi`) | `zedc-wasm32-wasi.wasm` | Wasm32 WASI Preview 1 (`wasi_snapshot_preview1`) |
 | — | Linux Packages & Checksums | `zedpl_0.0.1_{amd64,arm64}.deb`, `zedpl-0.0.1-1.{x86_64,aarch64}.rpm`, `SHA256SUMS.txt` | nFPM `.deb`/`.rpm` + SHA-256 manifest & SLSA provenance |
 
@@ -71,7 +71,7 @@ wasm-validate zedc-wasm32-wasi.wasm
 wasmtime run zedc-wasm32-wasi.wasm version
 ```
 
-### 1.2 Path A: Self-Rebuild `zedc` `v0.0.1` from Pure-Zed Source via Native Seed Binary
+### 1.2 Path A: Self-Rebuild `zedc` from Pure-Zed Source via Native Seed Binary
 
 With any prebuilt native `zedc` binary (and a standard C99 `cc` for the temporary C99 bootstrap OS/I/O shim `zed/selfhost/stage1_driver/rt_shim.c`), rebuild `zedc` directly from pure-Zed source and verify a **bit-identical self-compilation fixpoint (`zedc_next == zedc_verify`)** with **zero Rust toolchain**:
 
@@ -79,7 +79,7 @@ With any prebuilt native `zedc` binary (and a standard C99 `cc` for the temporar
 git clone https://github.com/ZedPL/zedc.git
 git clone https://github.com/ZedPL/libzed.git
 cd zedc
-git checkout v0.0.1
+git checkout v0.9.0
 
 mkdir -p build/rebuild/{dir_a,dir_b,out}
 cp -R zed/selfhost zed/backend build/rebuild/dir_a/
@@ -369,7 +369,7 @@ Verified pure-Zed `zedc_full` self-compilation fixpoint (`x86_64-linux`):
 
 *(Historical pre-cut minimal-driver `zed0-v0.1` anchor: `stage1` `6,869,832 B` / `72.57s` → `stage2 == stage3` `1,349,776 B`, SHA-256 `e1d02d6d0fefad357b18f9c9381240a1b7ef7c5134dac4b340bd83252b053288`, BLAKE3 `8838ba2074fa83174181470ea408d2393b238c7155d89f7d591b77d3fcc1efd7`.)*
 
-Once `stage3` is verified bit-identical to `stage2`, check out `v0.0.1` (or `main`) and use `stage3` via **Section 1.2** above to advance forward through any post-retirement pure-Zed commits with zero Rust toolchain.
+Once `stage3` is verified bit-identical to `stage2`, check out `main` (or a release tag) and use `stage3` via **Section 1.2** above to advance forward through any post-retirement pure-Zed commits with zero Rust toolchain.
 
 ### 4.5 Wheeler Diverse Double-Compiling (DDC) Verification
 

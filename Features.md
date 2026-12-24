@@ -10,6 +10,8 @@ Every official Zed release ships three unified command-line tools (all powered b
 
 ---
 
+> **Version note:** Some illustrative code snippets below show syntax and standard-library APIs being finalized on `main` for the upcoming pure-Zed `v0.9.1` release rather than the initial `v0.9.0` bootstrap snapshot. Where a capability is planned rather than active in the current CLI, it is marked explicitly below.
+
 ## Key Features
 
 ### Performance & Automatic Optimization
@@ -18,7 +20,7 @@ Every official Zed release ships three unified command-line tools (all powered b
 * [**Turns recurrence relations into optimal DP algorithms automatically**](https://github.com/ZedPL/zedc/wiki/Features#turns-recurrence-relations-into-optimal-dp-algorithms-automatically): compiles recurrence relations — whether written recursively or in array-builder notation — into $O(\log n)$ matrix exponentiation, $O(1)$-space register loops, or parallel SIMD wavefronts.
 * [**Extremely memory efficient**](https://github.com/ZedPL/zedc/wiki/Features#extremely-memory-efficient): frees memory the instant it is no longer needed, mutates uniquely owned structures in place, and elides intermediate heap allocations by fusing producers and consumers directly in CPU registers.
 * [**Universal partial evaluation replacing macros, constexpr, and #ifdef**](https://github.com/ZedPL/zedc/wiki/Features#universal-partial-evaluation-replacing-macros-constexpr-and-ifdef): evaluates any pure function at compile time over values or abstract domains, tree-shaking unselected OS and CPU guards to `0 B` with zero `#ifdef` bit-rot.
-* [**Beats gcc -O3 without unsafe or -ffast-math**](https://github.com/ZedPL/zedc/wiki/Features#beats-gcc--o3-without-unsafe-or--ffast-math): outperforms `gcc -O3 -march=native -flto` on pinned hardware-counter benchmarks under strict IEEE-754 semantics with zero manual memory management.
+* [**Beats gcc -O3 without unsafe or -ffast-math**](https://github.com/ZedPL/zedc/wiki/Features#beats-gcc--o3-without-unsafe-or--ffast-math): outperforms `gcc -O3 -march=native -flto` on 7 of the 8 "Core 8" hardware-counter benchmarks (across all 17 workloads in the same report, Zed is slower than C on average) under strict IEEE-754 semantics with zero manual memory management.
 * [**Zero-copy layout and swizzle transformations**](https://github.com/ZedPL/zedc/wiki/Features#zero-copy-layout-and-swizzle-transformations): expresses matrix transposes, NHWC↔NCHW flips, AoS↔SoA transforms, sparse formats, and bank-conflict-free GF(2) XOR swizzles as layout hints copying `0 B`.
 * [**Statically checked Big-O complexity contracts and PMU scaling gates**](https://github.com/ZedPL/zedc/wiki/Features#statically-checked-big-o-complexity-contracts-and-pmu-scaling-gates): verifies `@cost(O(...))` upper bounds statically, audits every declined optimization via `OptFallback`, and catches regressions with hardware-counter `1× → 8×` scaling gates.
 
@@ -75,7 +77,7 @@ Every official Zed release ships three unified command-line tools (all powered b
 Because Zed forbids reading the current value of a mutable place, every Zed program lowers into an explicit, acyclic value-dependency DAG (Directed Acyclic Graph) with zero hidden aliasing. Data races are not merely detected by a runtime sanitizer or gated behind lifetime annotations — they are **structurally impossible**. As a result, parallelism is not an opt-in library ecosystem (`async`/`await` function coloring, mutexes, thread-pool boilerplate, or manual channel wiring); it is an intrinsic property of ordinary Zed code (see [Solving the Multicore Dilemma](Solving-the-Multicore-Dilemma)).
 
 The compiler automatically extracts and schedules parallelism across every level of a program:
-- **Fork-join & data-parallel comprehensions:** Independent sub-expressions, `for` / `fam` comprehensions, `.where`/`.map` pipelines, and associative reductions (`><`) partition automatically across CPU cores using Zed's quantum-gated **`HeartbeatScheduler`** (work-stealing deques padded to 64-byte cache lines, scaling up to `14.7×` / `92%` efficiency on 16 physical cores).
+- **Fork-join & data-parallel comprehensions:** Independent sub-expressions, `for` / `fam` comprehensions, `.where`/`.map` pipelines, and associative reductions (`><`) partition automatically across CPU cores using Zed's quantum-gated **`HeartbeatScheduler`** (work-stealing deques padded to 64-byte cache lines). Measured in-process scaling is still limited: a `1.30×` geometric mean on 16 cores across nine benchmarks on 13 December 2026 ([scaling report](https://github.com/ZedPL/zed-benchmarks/blob/main/SCALING_1TO16_REPORT.md)). Share-nothing worker *processes* reach up to `14.7×` on 16 cores in the [HTTP benchmark](https://github.com/ZedPL/zed-benchmarks/blob/main/HTTP_ARENA_REPORT.md).
 - **Algebraic & stateful loop parallelization:** Finite-state loops (`state[i] = step(state[i - 1], ch[i])`, such as CSV/JSON lexers) lift into $O(\log n)$-span parallel Blelloch prefix scans; affine/semiring recurrences lower to parallel semiring matrix scans; monotone `fix` cones run chaotically or as wavefronts without coordination barriers; and $d$-dimensional dynamic-programming grids execute as parallel anti-diagonal tiles.
 - **Zero-overhead serial collapse:** Every parallel region is gated by a calibrated work quantum (and compile-time `TargetSpec`). Below the work threshold — or whenever `--single-core`, `--no-threads`, or `wasm32-wasi` is targeted — parallel constructs collapse cleanly to L1-resident serial SIMD with zero thread-pool spawn or atomic synchronization overhead.
 - **Beyond CPUs — GPUs, FPGAs, and future clusters:** The exact same pure dataflow semantics lower onto GPUs via NESL/Futhark segmented flattening (CUDA PTX, Vulkan/WebGPU SPIR-V), onto **FPGAs/HDL** via pure-Zed SystemVerilog/FIRRTL SDF FIFOs and systolic stencils, and onto planned distributed **`#cluster`** workers using CALM barrier placement at non-monotone operators.
@@ -228,7 +230,7 @@ poly_eval(x: int) -> int {
 
 ### Beats gcc -O3 Without Unsafe or -ffast-math
 
-Because zero aliasing gives the optimizer complete visibility into value lifetimes, algebraic laws, and bounds proofs, pure-Zed AOT binaries beat `gcc -O3 -march=native -flto` on **7 of 8** pinned Core-0 hardware-PMU benchmark workloads (`0.748×` wall / `0.744×` cycle geometric mean — `1.34×` faster overall, including `1.98×` on `binary_trees`, `1.74×` on `mandelbrot`, `1.34×`–`1.37×` on `spectral_norm`, `1.24×` on `nbody`, and `0.00 B/op` heap beating Google and Wolaz protobuf) under strict IEEE-754 semantics, zero `unsafe` blocks, and zero manual memory management. Every optimization sits in one of five cooperating layers, emitting a BLAKE3 `RewriteCertificate` checked independently by Zed's isolated verifier:
+Because zero aliasing gives the optimizer complete visibility into value lifetimes, algebraic laws, and bounds proofs, pure-Zed AOT binaries beat `gcc -O3 -march=native -flto` on **7 of the 8 "Core 8"** pinned hardware-PMU benchmark workloads (`0.748×` wall / `0.744×` cycle geometric mean — `1.34×` faster overall, including `1.98×` on `binary_trees`, `1.74×` on `mandelbrot`, `1.34×`–`1.37×` on `spectral_norm`, `1.24×` on `nbody`, and `0.00 B/op` heap beating Google and Wolaz protobuf) under strict IEEE-754 semantics, zero `unsafe` blocks, and zero manual memory management. Across all 17 workloads in the same [report](https://github.com/ZedPL/zed-benchmarks/blob/main/BENCHMARK_REPORT.md), Zed's wall-time geometric mean is `1.457×` that of C (`zedc 14288c432`). Every optimization sits in one of five cooperating layers, emitting a BLAKE3 `RewriteCertificate` checked independently by Zed's isolated verifier:
 
 | Layer | Principle | Key Passes & Measured Wins |
 | --- | --- | --- |
@@ -645,7 +647,7 @@ Timing side channels in cryptographic code routinely survive code review because
 
 - **Transitive end-to-end taint & control-flow verification:** Context-sensitively verifies across every callee that no branch condition, memory address, array index, allocation size, failure trap, or port call depends on `#secret` bits.
 - **Automatic constant-time lowering:** Secret `if` and `match` lower automatically to branchless `ctselect` / `cmov` / `csel` instructions; secret comparisons and lookups perform full scans; secret loops pad to public upper bounds; and secret-indexed table lookups or variable-time `div`/`mod` instructions are rejected statically with exact constant-time repair guidance.
-- **Hardware DIT, post-emit ISA audit, & zeroization on return:** A post-emit machine-code verifier audits the emitted native instructions directly (`@cryptosafe` refuses non-DOIT SIMD/FP ops); AArch64 activates hardware `PSTATE.DIT` and x86-64 probes Intel `DOIT`; and secret frames run on locked trampoline stacks (`mlock`, `MADV_DONTDUMP`, `MADV_WIPEONFORK`) with automatic `zed_wipe` zeroization of every secret register, stack slot, and buffer on return.
+- **Hardware DIT, post-emit ISA audit, & zeroization on return:** A post-emit machine-code verifier audits the emitted native instructions directly (`@cryptosafe` refuses non-DOIT SIMD/FP ops); AArch64 activates hardware `PSTATE.DIT` and x86-64 probes Intel `DOIT`; and the function epilogue zeroes spill slots and scratch registers on return. *Planned, not implemented yet:* locked trampoline stacks and pages (`mlock`, `MADV_DONTDUMP`, `MADV_WIPEONFORK`).
 
 ```zed
 // End-to-end verified constant-time X25519 conditional swap & MAC equality.
@@ -695,7 +697,7 @@ reliable_put(store: KvPort, raw_key: Utf8String with taint(#untrusted), val: Byt
 Timing and randomness are two of the most common sources of subtle non-determinism, OS portability bugs, and silent cryptographic weakness. Zed separates wall-clock time, high-precision latency measurement, deterministic simulation PRNGs, and cryptographic entropy into clean, zero-overhead primitives:
 
 - **Low-overhead nanosecond monotonic timer (`Clock` port):** Alongside wall-clock timestamps, Zed provides a nanosecond-accurate monotonic timer specialized at $\mathbf{S}_0$ directly to each OS's lowest-overhead clock — Linux vDSO `CLOCK_MONOTONIC`, macOS `CLOCK_UPTIME_RAW`, Windows 128-bit `QueryPerformanceCounter`, and WASI `clock_time_get` — with `0 B` of unselected OS code linked into the binary and `EINTR`-safe deadline calculation.
-- **Immutable value-threaded `Random` object:** Rather than mutating hidden global PRNG state (which breaks parallel determinism and creates hidden data races), every draw takes a `Random` value and returns `(next_rng, sample)`:
+- **Immutable value-threaded `Random` object:** Rather than mutating hidden global PRNG state (which breaks parallel determinism and creates hidden data races), every draw takes a `Random` value and returns `(sample, next_rng)`:
   - **`Random.from_seed(seed)`** runs a pure, splittable **Xoshiro256++** generator (`PortCaps = []`) — calling `.split()` produces independent child streams so parallel workers stay 100% bit-identical across core counts.
   - **`Random.system`** runs a **ChaCha20 CSPRNG** seeded from OS entropy (`getrandom` / `CCRandomGenerateBytes` / `BCryptGenRandom` / WASI `random_get`) with continuous **NIST SP 800-90B** Repetition Count Test (RCT) and Adaptive Proportion Test (APT) entropy health monitoring, surfacing failures explicitly via `#insufficientEntropy`, `#entropyHealthFailed`, and `#nonCryptoRng` (statically preventing seeded PRNGs from ever being used where cryptographic randomness is required).
 
@@ -704,8 +706,8 @@ Timing and randomness are two of the most common sources of subtle non-determini
 roll_pair(seed: int) -> (int, int) {
     r0 = Random.from_seed(seed);
     (r1, left_rng) = r0.split();
-    (_, a) = left_rng.next_range(1, 7) else #invalidRange -> @sentinel (left_rng, 1);
-    (_, b) = r1.next_range(1, 7) else #invalidRange -> @sentinel (r1, 1);
+    (a, _) = left_rng.next_int_range(1, 7) else #invalidRange -> @sentinel (1, left_rng);
+    (b, _) = r1.next_int_range(1, 7) else #invalidRange -> @sentinel (1, r1);
     (a, b)
 }
 
@@ -713,7 +715,7 @@ roll_pair(seed: int) -> (int, int) {
 timed_token(clk: Clock, csprng: Random) -> { elapsed_ns: int, token: Bytes }
     | #insufficientEntropy | #entropyHealthFailed | #nonCryptoRng {
     t0 = clk.monotonic_ns();
-    (_, key) = csprng.crypto_bytes(32);
+    (key, _) = csprng.crypto_bytes(32);
     t1 = clk.monotonic_ns();
     .elapsed_ns = t1 - t0;
     .token = key;
@@ -769,7 +771,7 @@ thermal_check() -> { delta: f64 with units("K"), warmed: f64 with units("degC"),
 In most languages, automatic differentiation (AD) requires rebuilding every model inside a heavyweight external tensor framework with taped operator overloading and fragile dynamic graphs. In Zed, **any pure function's hash-consed IR (`::zir`) is directly differentiable and symbolically transformable inside the language itself**:
 
 - **Forward, reverse, & second-order AD:** Built-in `jvp` (forward-mode Jacobian-vector product), `vjp` and `grad` / `gradient` (reverse mode synthesized via `jvp` $\to$ partial-evaluation unzipping $\to$ linear transpose, backed by a linear tape or **Revolve binomial checkpointing** for bounded memory), and $O(\text{work}(f))$ forward-over-reverse `hvp` (Hessian-vector products). Non-differentiable kinks (such as `abs(0.0)` or `relu(0.0)`) surface cleanly via `#notDifferentiable(at: site)`.
-- **Symbolic CAS & Boolean/SAT algebra:** Built-in `derivative` / `diff`, `simplify` (floats require explicit `laws: #reals`), `expand`, `collect`, self-certified `integral` (with Risch `#notElementary` / `#notInCarrier` diagnostics), and Boolean/bit-word `nnf`, `anf`, `dnf`, `cnf`, Espresso `minimize`, `sat`, `valid`, `equivalent`, and `modelCount`.
+- **Symbolic CAS & Boolean/SAT algebra:** Built-in `derivative` / `diff`, `simplify` (floats require explicit `laws: #reals`), `expand`, `collect`, self-certified `integral` (with Risch `#notElementary` / `#notInCarrier` diagnostics), and Boolean/bit-word `nnf`, `anf`, `dnf`, `cnf`, Espresso `minimize`, `sat`, `valid`, and `equivalent`.
 - **Automatic dimensional-unit propagation:** Physical units propagate functorially through every symbolic derivative, gradient, integral, JVP, VJP, and HVP — differentiating `m` with respect to `s` automatically yields `m s^-1`, and taking the gradient of `J` with respect to `(m, s)` automatically produces `(N, W)`!
 
 ```zed
@@ -895,7 +897,7 @@ Every compilation target in Zed declares an exhaustive, wildcard-free `TargetPro
 | --- | --- | --- |
 | **`#cpu`** | Active | Multicore `x86_64` (AVX2+FMA, BMI1/2, AVX-512, VNNI, AMX), `aarch64` (NEON, SDOT/SMMLA, SVE, SME2, `PSTATE.DIT`), `riscv64` (RV64GC + RVV); `--cpu-tiers` multi-versioning |
 | **`#wasm`** | Active | Direct structured WAMI lowering (`Gamma`/`Theta` $\to$ Wasm `if`/`block`/`loop`, zero Relooper overhead), `wasm32-wasip1`, WasmGC, SIMD128, browser playground bundles |
-| **`#gpu`** | Active | CUDA PTX (Hopper `sm_90`, Blackwell `sm_100`/`103`/`120`), validated Vulkan & WebGPU SPIR-V, AMD ROCm/AMDGPU, Apple Metal, NESL/Futhark flattening, Ozaki II `fp64` emulation, DLPack v1.0 |
+| **`#gpu`** | Active | CUDA PTX (Hopper `sm_90`, Blackwell `sm_100`), validated Vulkan & WebGPU SPIR-V, AMD ROCm/AMDGPU, Apple Metal, NESL/Futhark flattening, Ozaki II `fp64` emulation, DLPack v1.0 |
 | **`#c_library`** | Active | Symmetric C11/C++11 library export (`--c-library`) with `_Static_assert` headers & $O(1)$ arena marshaling |
 | **`#mcu`** | Pure-Zed packages (`zed/backend/mcu*`); CLI target fail-closed | ARM Cortex-M Thumb, RISC-V `RV32IMAC`/`RV64IMAC`, AVR8: `--total` + `@preallocated` + `@stack(bytes:)`, FPU-less `Fixed(m, n)`, shift-add CORDIC |
 | **`#hdl`** | Pure-Zed packages (`zed/backend/hdl*`); CLI target fail-closed | SystemVerilog & FIRRTL RTL emission: `--total` + static-shape subset, backward bit-width propagation, Bluespec guarded rules, SDF FIFOs, systolic stencils |
@@ -915,7 +917,7 @@ Zed interoperates cleanly in both directions: not only can Zed isolate untrusted
 
 - **Generated `_Static_assert`-verified C11 headers:** `zedc` generates clean `.h` headers with exact ABI struct layouts and `_Static_assert(sizeof(...) == ...)` / `_Alignof` guards so host C compilers catch any ABI drift at compile time.
 - **Sealed local-symbol boundaries:** Emitted libraries seal internal helper symbols cleanly so `0` Zed compiler or runtime internals collide with the host application's linker namespace.
-- **$O(N)$ single-arena DAG marshaling freed in $O(1)$:** Returned graphs, arrays, and strings marshal into a single flat caller-owned arena block that the C host releases with one `O(1)` `zed_arena_free(arena)` call — eliminating per-node FFI destructor storms and cross-allocator heap corruption.
+- **$O(N)$ single-arena DAG marshaling freed in $O(1)$:** Returned graphs, arrays, and strings marshal into a single flat caller-owned arena block that the C host releases with one `O(1)` call to the generated `<prefix>_free(root)` function — eliminating per-node FFI destructor storms and cross-allocator heap corruption.
 
 ```zed
 // Pure Zed module exported directly to C11/C++11 via `zedc build --c-library`.
@@ -999,16 +1001,16 @@ In both `zedi` and `zedsh`, paths are always **Unix-structured across Linux, mac
 | 2 | **Universal Installers (`curl` / PowerShell)** | Linux, macOS, Windows | `curl -fsSL https://zedpl.org/install.sh \| sh` · `irm https://zedpl.org/install.ps1 \| iex` (mandatory SHA-256 check) |
 | 3 | **Homebrew Tap** | macOS & Linux (`x86_64`/`aarch64`) | `brew install zedpl/tap/zedpl` ([`ZedPL/homebrew-tap`](https://github.com/ZedPL/homebrew-tap)) |
 | 4 | **Scoop Bucket** | Windows (`x86_64`/`aarch64`) | `scoop bucket add zedpl https://github.com/ZedPL/scoop-bucket && scoop install zedpl` |
-| 5 | **WinGet** | Windows (`x86_64`/`aarch64`) | `winget install ZedPL.Zed` |
-| 6 | **Chocolatey** | Windows (`x86_64`) | `choco install zedpl` |
-| 7 | **Omarchy & Arch Linux (`pacman` / `omarchy-pkgs`)** | Omarchy & Arch Linux (`x86_64`/`aarch64`) | `omarchy pkg add zedpl-bin` (`omacom/omarchy-pkgs`) or `.pkg.tar.zst` → `sudo pacman -U zedpl-bin-*.pkg.tar.zst` (registers `/usr/bin/zedsh` in `/etc/shells`) |
+| 5 | **WinGet** *(submission pending)* | Windows (`x86_64`/`aarch64`) | `winget install ZedPL.Zed` |
+| 6 | **Chocolatey** *(moderation pending)* | Windows (`x86_64`) | `choco install zedpl` |
+| 7 | **Omarchy & Arch Linux (`pacman`; `omarchy-pkgs` recipe pending)** | Omarchy & Arch Linux (`x86_64`/`aarch64`) | `omarchy pkg add zedpl-bin` (`omacom/omarchy-pkgs`) or `.pkg.tar.zst` → `sudo pacman -U zedpl-bin-*.pkg.tar.zst` (registers `/usr/bin/zedsh` in `/etc/shells`) |
 | 8 | **Arch Linux AUR** *(paused)* | Arch Linux (`x86_64`/`aarch64`) | PKGBUILD ready — deferred while AUR sign-ups remain closed (use Channel 7 `.pkg.tar.zst` or Omarchy) |
 | 9 | **Fedora / RHEL COPR** | Fedora / EPEL (`x86_64`/`aarch64`) | `sudo dnf copr enable zedpl/zedpl && sudo dnf install zedpl` |
 | 10 | **APT / RPM (`.deb` / `.rpm`)** | Debian/Ubuntu & RPM distros | `zedpl_<VER>_{amd64,arm64}.deb` & `zedpl-<VER>-1.{x86_64,aarch64}.rpm` (GitHub Releases) |
 | 11 | **Nix Flake** | NixOS / Nix (`x86_64`/`aarch64`) | `nix profile install github:ZedPL/zedc` (`packages.zedpl`, `apps.{zedc,zedi,zedsh}`) |
-| 12 | **npm (`@zedpl/cli`)** | Linux, macOS, Windows | `npm install -g @zedpl/cli` (6 native platform packages + launcher shims) |
+| 12 | **npm (`@zedpl/cli`)** *(planned, not published yet)* | Linux, macOS, Windows | `npm install -g @zedpl/cli` (6 native platform packages + launcher shims) |
 | 13 | **PyPI (`zedpl`)** | Linux, macOS, Windows | `uv tool install zedpl` or `pipx install zedpl` (6 PEP 427 native wheels) |
-| 14 | **mise / asdf** | Linux & macOS | `mise use asdf:ZedPL/asdf-zedpl` / `asdf plugin add zedpl https://github.com/ZedPL/asdf-zedpl` |
+| 14 | **mise / asdf** *(planned, plugin repository not published yet)* | Linux & macOS | `mise use asdf:ZedPL/asdf-zedpl` / `asdf plugin add zedpl https://github.com/ZedPL/asdf-zedpl` |
 | 15 | **Docker / GHCR OCI** | `linux/amd64`, `linux/arm64` | `docker run --rm ghcr.io/zedpl/zedpl:latest --version` |
 | 16 | **VS Code Marketplace (& Open VSX)** | All VS Code / VSCodium hosts | `code --install-extension zedpl.zed-language-server` (CI action `uses: ZedPL/setup-zed@v0.9.0`) |
 

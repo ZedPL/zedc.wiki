@@ -264,7 +264,7 @@ done
 **Zed (`#!/usr/bin/env zedsh` — using `text.parse_num` from the standard library):**
 ```zed
 #!/usr/bin/env zedsh
-import text.parse_num.
+import text.parse_num.{parse_pos_int};
 
 main(m: MainArgs) -> int = match m.args[1] {
     #outOfBounds -> {
@@ -274,7 +274,7 @@ main(m: MainArgs) -> int = match m.args[1] {
     name -> {
         rep_str = m.args[2] else #outOfBounds -> @sentinel "3";
         match parse_pos_int(rep_str) {
-            #invalidNumber | #overflow | #nonPositive -> {
+            (#invalidNumber | #overflow | #nonPositive) -> {
                 m.stderr <- "error: repeats must be a positive integer\n";
                 2
             },
@@ -615,7 +615,7 @@ tail -n +2 services.csv | awk -F, '$2 > 200 { print $1 ": " $2 "ms" }'
 **Zed (`#!/usr/bin/env zedi` — using `text.parse_num` from the standard library):**
 ```zed
 #!/usr/bin/env zedi
-import text.parse_num.
+import text.parse_num.{parse_uint};
 
 struct ServiceRow { name: Utf8String, latency_ms: int }
 
@@ -628,7 +628,7 @@ slow_services(csv: Utf8String, threshold_ms: int) -> [ServiceRow] {
         if i > 0 {
             cols = lines[i].trim.split(",");
             if cols.len >= 2 {
-                ms = parse_uint(cols[1].trim) else #invalidNumber | #overflow -> @sentinel -1;
+                ms = parse_uint(cols[1].trim) else (#invalidNumber | #overflow) -> @sentinel -1;
                 if ms > threshold_ms {
                     out' = out.push(ServiceRow(name: cols[0].trim, latency_ms: ms));
                 };

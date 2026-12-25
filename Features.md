@@ -57,7 +57,7 @@ Every official Zed release ships three unified command-line tools (all powered b
 
 ### Targets, Cross-Compilation & Interoperability
 
-* [**Zero-SDK any-to-any cross-compilation across OSes and ISAs**](https://github.com/ZedPL/zedc/wiki/Features#zero-sdk-any-to-any-cross-compilation-across-oses-and-isas): builds binaries for any Linux, macOS, Windows, or WASI target from any host using built-in ELF64, Mach-O 64 (ad-hoc signed, zero Xcode required), PE32+, and Wasm linkers.
+* [**Zero-SDK any-to-any cross-compilation across OSes and ISAs**](https://github.com/ZedPL/zedc/wiki/Features#zero-sdk-any-to-any-cross-compilation-across-oses-and-isas): builds binaries for Linux (`x86_64`, `aarch64`, `riscv64`), macOS (`x86_64`, `aarch64`), Windows (`x86_64`, `aarch64`), and `wasm32-wasip1` from any host using built-in ELF64, Mach-O 64 (ad-hoc signed, zero Xcode required), PE32+, and Wasm linkers.
 * [**Native GPU, WebAssembly, FPGA/HDL, and microcontroller backends**](https://github.com/ZedPL/zedc/wiki/Features#native-gpu-webassembly-fpgahdl-and-microcontroller-backends): targets CUDA PTX, Vulkan/WebGPU SPIR-V, and Wasm32/WASI, plus pure-Zed SystemVerilog/FIRRTL HDL and Cortex-M/RV32IMAC/AVR8 MCU packages, with partitioned `#cluster` execution on the roadmap.
 * [**Symmetric C library export**](https://github.com/ZedPL/zedc/wiki/Features#symmetric-c-library-export): compiles Zed modules into C11/C++11 libraries (`--c-library`) with `_Static_assert`-checked headers, sealed symbol boundaries, and $O(N)$ single-arena DAG marshaling freed in $O(1)$.
 * [**Declarative lossless bidirectional binary and text codecs**](https://github.com/ZedPL/zedc/wiki/Features#declarative-lossless-bidirectional-binary-and-text-codecs): compiles one `struct ... grammar` specification via partial evaluation into both a zero-allocation native parser and serializer guaranteed to round-trip losslessly.
@@ -65,7 +65,7 @@ Every official Zed release ships three unified command-line tools (all powered b
 ### Toolchain, Shell & AI-Ready Developer Experience
 
 * [**Fast, low-RAM self-hosted compilation and tiny binaries**](https://github.com/ZedPL/zedc/wiki/Features#fast-low-ram-self-hosted-compilation-and-tiny-binaries): self-compiles in pure Zed with its own native x86-64/ARM64/RISC-V/WASM backends (zero LLVM, zero Rust/Cargo registry, zero C++ toolchain or Xcode sysroots), keeping disk footprint, RAM (`14×` less than LLVM), full/incremental build cycles, and stripped executables (`536 B`–`< 1 MB`) tiny.
-* [**Unified compiler, interpreter, and shell toolchain across 16 install channels**](https://github.com/ZedPL/zedc/wiki/Features#unified-compiler-interpreter-and-shell-toolchain-across-16-install-channels): ships signed [`zedc`](Command-Line-Options) (compiler), [`zedi`](Zedi-and-Zedsh) (interpreter/JIT/REPL), and [`zedsh`](Zedi-and-Zedsh) (typed shell with safe `|` pipelines and portable Windows `/c/...` paths) across 16 package channels.
+* [**Unified compiler, interpreter, and shell toolchain across all distribution channels**](https://github.com/ZedPL/zedc/wiki/Features#unified-compiler-interpreter-and-shell-toolchain-across-all-distribution-channels): ships signed [`zedc`](Command-Line-Options) (compiler), [`zedi`](Zedi-and-Zedsh) (interpreter/JIT/REPL), and [`zedsh`](Zedi-and-Zedsh) (typed shell with safe `|` pipelines and portable Windows `/c/...` paths) across 18 package, container, CI, WASI, and editor distribution channels.
 * [**Built-in LSP-backed MCP server with one-command AI harness install**](https://github.com/ZedPL/zedc/wiki/Features#built-in-lsp-backed-mcp-server-with-one-command-ai-harness-install): bundles a 20-tool semantic Model Context Protocol server and embedded language specification installed across all AI coding harnesses via `zedc mcp install`, letting LLMs write verified Zed code with zero pre-training data.
 * [**Incremental RP-DAG LSP, HTML API docs, and typed AST search**](https://github.com/ZedPL/zedc/wiki/Features#incremental-rp-dag-lsp-html-api-docs-and-typed-ast-search): delivers zero-recompute reactive dependency-graph (RP-DAG) Language Server updates, clickable `[symbol]`/`[param]` hyperlinks in both VS Code and generated HTML API docs (`zedc doc`), and $O(N \log N)$ whole-codebase `${var:kind}` AST search.
 * [**Built-in adversarial testing, VOPR fault simulation, and concolic fuzzing**](https://github.com/ZedPL/zedc/wiki/Features#built-in-adversarial-testing-vopr-fault-simulation-and-concolic-fuzzing): integrates deterministic property tests, mutation auditing (`--mutate`), deterministic fault simulation (VOPR via `zedc sim`), Quartz multi-core critical-path profiling (`zedc profile`), and pure-Zed concolic SMT fuzzing directly into `zedc`.
@@ -886,11 +886,24 @@ grows_approval(votes: Set(Utf8String), reviewer: Utf8String) -> Set(Utf8String) 
 
 ### Zero-SDK Any-to-Any Cross-Compilation Across OSes and ISAs
 
-Cross-compiling in C, C++, or Rust usually means installing gigabytes of target sysroots, external cross-linkers, Visual Studio Build Tools, or macOS Xcode SDKs — and building macOS binaries from Linux or Windows is notoriously painful. **Cross-compilation across different ISAs and different operating systems is built directly into [`zedc`](Command-Line-Options) out of the box with zero additional tools**: any OS/ISA combination can build a binary for any other OS/ISA combination.
+Cross-compiling in C, C++, or Rust usually means installing gigabytes of target sysroots, external cross-linkers, Visual Studio Build Tools, or macOS Xcode SDKs — and building macOS binaries from Linux or Windows is notoriously painful. **Cross-compilation across different ISAs and different operating systems is built directly into [`zedc`](Command-Line-Options) out of the box with zero additional tools**: any OS/ISA host can build a ready-to-run binary for any other OS/ISA target.
 
-- **Zero Xcode / zero Visual Studio required:** Notably, **neither Xcode nor Xcode Command Line Tools are needed to build `x86_64-macos` or `aarch64-macos` binaries — whether on macOS itself or when cross-compiling from Linux or Windows**. `zedc` ships its own pure-Zed Mach-O 64 linker (`macho64_link`) with chained fixups and built-in SHA-256 ad-hoc `LC_CODE_SIGNATURE` signing, alongside built-in pure-Zed ELF64, PE32+/COFF (`IAT`/SEH), and WebAssembly/WASI linkers.
-- **9/9 Cross-OS × Cross-ISA Verified Matrix:** Every release is tested across Linux (`x86_64`, `aarch64`, QEMU `riscv64`), macOS (`x86_64`, `aarch64` Apple Silicon with Developer ID signing & Apple notarization), Windows (`x86_64`, `aarch64` with Azure Artifact Signing & portable Unix-structured path translation `/c/Users/...` ↔ `\\?\C:\Users\...`), and `wasm32-wasip1` (`wasm-validate` + `wasmtime`).
-- **Two-Axis `S0` Compiler Specialization:** Every `zedc` binary specializes along $\text{CompilerBuild} = \text{HostSpec} \times \text{CompilerTargetProfile}$ via partial evaluation — `0 B` emitted for excluded backends, linkers, or platform adapters.
+- **Zero Xcode, zero Visual Studio, zero LLVM, zero external cross-linkers:** Notably, **neither Xcode nor Xcode Command Line Tools are needed to build `x86_64-macos` or `aarch64-macos` binaries — whether on macOS itself or when cross-compiling from Linux or Windows**. `zedc` ships its own pure-Zed Mach-O 64 linker (`macho64_link`) with chained fixups and built-in SHA-256 ad-hoc `LC_CODE_SIGNATURE` signing, alongside built-in pure-Zed ELF64, PE32+/COFF (`IAT`/SEH), and WebAssembly/WASI linkers.
+- **Complete Supported Platforms (OS × ISA) & Cross-Compilation Matrix:**
+
+| Platform / Target Triple (Aliases) | OS / Runtime | ISA & Vector / ISA Extensions | Built-In Binary & Linker Format | Shipped Prebuilt Toolchain | Cross-Compile From Any Host? | Signing & Verification |
+| --- | --- | --- | --- | --- | --- | --- |
+| **`x86_64-unknown-linux-gnu`** (`x86_64-linux`, `linux-x86_64`) & **`x86_64-unknown-linux-musl`** | Linux (glibc / static musl & zero-`DT_NEEDED` syscall ELF) | `x86_64` (SSE4.2, AVX2+FMA, BMI1/2, AVX-512, VNNI, AMX; `--cpu-tiers`) | Pure-Zed ELF64 | Yes (native CI) | Yes (zero SDK) | `SHA256SUMS.txt` + SLSA provenance |
+| **`aarch64-unknown-linux-gnu`** (`aarch64-linux`, `arm64-linux`) & **`aarch64-unknown-linux-musl`** | Linux (glibc / static musl & syscall ELF) | `aarch64` (NEON, SDOT/SMMLA, SVE, SME2, `PSTATE.DIT`) | Pure-Zed ELF64 | Yes (native CI) | Yes (zero SDK) | `SHA256SUMS.txt` + SLSA provenance |
+| **`riscv64-linux`** (`riscv64-unknown-linux-gnu`) | Linux | `riscv64` (`RV64GC` + `RVV` vector) | Pure-Zed ELF64 | Cross-built & QEMU-tested in CI | Yes (zero SDK) | QEMU cross-ISA syscall suite |
+| **`x86_64-apple-darwin`** (`x86_64-macos`, `macos-x64`) | macOS (Intel) | `x86_64` | Pure-Zed Mach-O 64 (`macho64_link`, chained fixups) | Yes (native CI) | Yes (**zero Xcode / CLT**) | Built-in ad-hoc `LC_CODE_SIGNATURE`; official releases Developer ID signed & Apple notarized |
+| **`aarch64-apple-darwin`** (`aarch64-macos`, `macos-arm64`) | macOS (Apple Silicon) | `aarch64` (`arm64`) | Pure-Zed Mach-O 64 (`macho64_link`, chained fixups) | Yes (native CI) | Yes (**zero Xcode / CLT**) | Built-in ad-hoc `LC_CODE_SIGNATURE`; official releases Developer ID signed & Apple notarized |
+| **`x86_64-pc-windows-msvc`** (`x86_64-windows`, `windows-x64`, `-gnu`) | Windows 10/11 / Server | `x86_64` | Pure-Zed PE32+ / COFF (`IAT`, SEH) | Yes (native CI) | Yes (**zero Visual Studio**) | Official releases Authenticode-signed via Azure Artifact Signing; portable `/c/...` path translation |
+| **`aarch64-pc-windows-msvc`** (`aarch64-windows`, `windows-arm64`) | Windows ARM64 | `aarch64` | Pure-Zed PE32+ / COFF (`IAT`, SEH) | Yes (native CI) | Yes (**zero Visual Studio**) | Official releases Authenticode-signed via Azure Artifact Signing; verified on native Windows ARM64 |
+| **`wasm32-wasip1`** (`wasm32-wasi`, `wasm32-unknown-unknown`, `wasm`) | WASI Preview 1 & Browser Wasm | `wasm32` (SIMD128, WasmGC) | Pure-Zed direct structured WAMI $\to$ `.wasm` | Yes (`zedc-wasm32-wasi.wasm`, runs on any OS/ISA via `wasmtime`) | Yes (zero SDK) | `wasm-validate` + `wasmtime` execution verified in CI |
+
+- **Additional Non-CPU Compilation Targets:** From any host OS/ISA, `zedc` also compiles directly to **GPU** targets (`#gpu`: CUDA PTX, Vulkan & WebGPU SPIR-V, AMD ROCm/AMDGPU, Apple Metal), **symmetric C11/C++11 libraries** (`--c-library` with `_Static_assert` headers), and includes pure-Zed **MCU** (`ARM Cortex-M`, `RV32IMAC`/`RV64IMAC`, `AVR8`) and **FPGA/HDL** (`SystemVerilog`, `FIRRTL`) backend packages (see the full target table directly below).
+- **Two-Axis `S0` Compiler Specialization & Multi-Tier CPU Dispatch:** Every `zedc` binary specializes along $\text{CompilerBuild} = \text{HostSpec} \times \text{CompilerTargetProfile}$ via partial evaluation (`0 B` emitted for excluded backends, linkers, or platform adapters), and `--cpu-tiers` emits fat binaries that dispatch to the fastest verified SIMD tier at startup while keeping bit-identical semantics.
 
 ```zed
 // Cross-compile the exact same source from ANY host (Linux, macOS, or Windows) to ANY target
@@ -1011,9 +1024,9 @@ main(m: MainArgs) -> int {
 }
 ```
 
-### Unified Compiler, Interpreter, and Shell Toolchain Across 16 Install Channels
+### Unified Compiler, Interpreter, and Shell Toolchain Across All Distribution Channels
 
-Every signed **`zedpl`** release ships **three unified multi-call binaries** (sharing one pure-Zed core that dispatches by `argv[0]` with single-inode footprint and identical language semantics — see [Command-Line Options](Command-Line-Options) and [Zedi & Zedsh](Zedi-and-Zedsh)):
+Every signed **`zedpl`** release ships **three unified multi-call binaries** (sharing one pure-Zed core that dispatches by `argv[0]` with single-inode footprint and identical language semantics — see [Command-Line Options](Command-Line-Options), [Zedi & Zedsh](Zedi-and-Zedsh), and [`INSTALL.md`](https://github.com/ZedPL/zedc/blob/main/INSTALL.md)):
 
 | Binary | Role | Key Entrypoints |
 | --- | --- | --- |
@@ -1021,26 +1034,28 @@ Every signed **`zedpl`** release ships **three unified multi-call binaries** (sh
 | [**`zedi`**](Zedi-and-Zedsh) (*"Jedi"*) | Standalone script runner, instant expression evaluator, & interactive REPL (native JIT default; `--interp` pure ZIR interpreter) | `zedi` (REPL), `zedi script.zed [args...]`, `zedi -e '<expr>'`, `zedi -`, `#!/usr/bin/env zedi` |
 | [**`zedsh`**](Zedi-and-Zedsh) | Interactive & scripting shell (`/etc/shells`-compatible) replacing brittle Bash scripts with typed Zed | `zedsh` (`-l`/`--login`), `zedsh -c '<code>'`, `zedsh script.zed`, `#!/usr/bin/env zedsh`, single-stream `\|` pipes with `with stderr:` / `with prop: val` & `=>` sinks |
 
-In both `zedi` and `zedsh`, paths are always **Unix-structured across Linux, macOS, and Windows** (`/c/Users/alice/app.zed` ↔ `\\?\C:\Users\alice\app.zed`, `//srv/sh/a.zed` ↔ `\\?\UNC\srv\sh\a.zed`), eliminating backslash-escaping and word-splitting bugs forever. Releases ship signed (macOS Developer ID + Apple notarization, Windows Azure Artifact Signing, SLSA provenance, `SHA256SUMS.txt`) across **16 cross-platform installation channels**:
+In both `zedi` and `zedsh`, paths are always **Unix-structured across Linux, macOS, and Windows** (`/c/Users/alice/app.zed` ↔ `\\?\C:\Users\alice\app.zed`, `//srv/sh/a.zed` ↔ `\\?\UNC\srv\sh\a.zed`), eliminating backslash-escaping and word-splitting bugs forever. Releases ship signed (macOS Developer ID + Apple notarization, Windows Authenticode via Azure Artifact Signing, SLSA provenance, `SHA256SUMS.txt`) across **18 distribution channels** covering every major OS, package manager, container, CI runner, WebAssembly runtime, and code editor:
 
-| # | Channel | Platforms | Install Command / Artifact |
-| --- | --- | --- | --- |
-| 1 | **GitHub Releases + SLSA** | Linux, macOS, Windows, WASI | [`ZedPL/zedc` Releases](https://github.com/ZedPL/zedc/releases) (`zedpl-v<VER>-<target>.{tar.xz,zip}`, `zedc-wasm32-wasi.wasm`, `SHA256SUMS.txt`) |
-| 2 | **Universal Installers (`curl` / PowerShell)** | Linux, macOS, Windows | `curl -fsSL https://zedpl.org/install.sh \| sh` · `irm https://zedpl.org/install.ps1 \| iex` (mandatory SHA-256 check) |
-| 3 | **Homebrew Tap** | macOS & Linux (`x86_64`/`aarch64`) | `brew install zedpl/tap/zedpl` ([`ZedPL/homebrew-tap`](https://github.com/ZedPL/homebrew-tap)) |
-| 4 | **Scoop Bucket** | Windows (`x86_64`/`aarch64`) | `scoop bucket add zedpl https://github.com/ZedPL/scoop-bucket && scoop install zedpl` |
-| 5 | **WinGet** *(submission pending)* | Windows (`x86_64`/`aarch64`) | `winget install ZedPL.Zed` |
-| 6 | **Chocolatey** *(moderation pending)* | Windows (`x86_64`) | `choco install zedpl` |
-| 7 | **Omarchy & Arch Linux (`pacman`; `omarchy-pkgs` recipe pending)** | Omarchy & Arch Linux (`x86_64`/`aarch64`) | `omarchy pkg add zedpl-bin` (`omacom/omarchy-pkgs`) or `.pkg.tar.zst` → `sudo pacman -U zedpl-bin-*.pkg.tar.zst` (registers `/usr/bin/zedsh` in `/etc/shells`) |
-| 8 | **Arch Linux AUR** *(paused)* | Arch Linux (`x86_64`/`aarch64`) | PKGBUILD ready — deferred while AUR sign-ups remain closed (use Channel 7 `.pkg.tar.zst` or Omarchy) |
-| 9 | **Fedora / RHEL COPR** | Fedora / EPEL (`x86_64`/`aarch64`) | `sudo dnf copr enable zedpl/zedpl && sudo dnf install zedpl` |
-| 10 | **APT / RPM (`.deb` / `.rpm`)** | Debian/Ubuntu & RPM distros | `zedpl_<VER>_{amd64,arm64}.deb` & `zedpl-<VER>-1.{x86_64,aarch64}.rpm` (GitHub Releases) |
-| 11 | **Nix Flake** | NixOS / Nix (`x86_64`/`aarch64`) | `nix profile install github:ZedPL/zedc` (`packages.zedpl`, `apps.{zedc,zedi,zedsh}`) |
-| 12 | **npm (`@zedpl/cli`)** *(planned, not published yet)* | Linux, macOS, Windows | `npm install -g @zedpl/cli` (6 native platform packages + launcher shims) |
-| 13 | **PyPI (`zedpl`)** | Linux, macOS, Windows | `uv tool install zedpl` or `pipx install zedpl` (6 PEP 427 native wheels) |
-| 14 | **mise / asdf** *(planned, plugin repository not published yet)* | Linux & macOS | `mise use asdf:ZedPL/asdf-zedpl` / `asdf plugin add zedpl https://github.com/ZedPL/asdf-zedpl` |
-| 15 | **Docker / GHCR OCI** | `linux/amd64`, `linux/arm64` | `docker run --rm ghcr.io/zedpl/zedpl:latest --version` |
-| 16 | **VS Code Marketplace (& Open VSX)** | All VS Code / VSCodium hosts | `code --install-extension zedpl.zed-language-server` (CI action `uses: ZedPL/setup-zed@v0.9.0`) |
+| # | Channel | Platforms (OS / ISA) | Status | Install Command / Artifact |
+| --- | --- | --- | --- | --- |
+| 1 | **GitHub Releases + SLSA** | Linux, macOS, Windows (`x86_64`, `aarch64`) + `wasm32-wasip1` | Live | [`ZedPL/zedc` Releases](https://github.com/ZedPL/zedc/releases) (`zedpl-v<VER>-<target>.{tar.xz,zip}`, `.deb`, `.rpm`, `.pkg.tar.zst`, `zedc-wasm32-wasi.wasm`, `SHA256SUMS.txt`) |
+| 2 | **Universal One-Line Installers (`curl` / PowerShell)** | Linux & macOS (`x86_64`, `aarch64`); Windows (`x86_64`, `aarch64`) | Live | `curl -fsSL https://zedpl.org/install.sh \| sh` · `irm https://zedpl.org/install.ps1 \| iex` (mandatory SHA-256 check) |
+| 3 | **Homebrew Tap** | macOS & Linux (`x86_64`, `aarch64`) | Live | `brew install zedpl/tap/zedpl` ([`ZedPL/homebrew-tap`](https://github.com/ZedPL/homebrew-tap)) |
+| 4 | **Fedora / RHEL / EPEL COPR** | Fedora 43–45, Rawhide, EPEL 9/10 (`x86_64`, `aarch64`) | Live | `sudo dnf copr enable zedpl/zedpl && sudo dnf install zedpl` |
+| 5 | **Debian / Ubuntu `.deb` & RPM `.rpm`** | Debian/Ubuntu (`amd64`, `arm64`) & RPM distros (`x86_64`, `aarch64`) | Live | `sudo apt install ./zedpl_<VER>_{amd64,arm64}.deb` · `zedpl-<VER>-1.{x86_64,aarch64}.rpm` (GitHub Releases) |
+| 6 | **Arch Linux & Omarchy (`pacman`)** | Arch Linux & Omarchy (`x86_64`, `aarch64`) | `.pkg.tar.zst` live; Omarchy PR [`#6532`](https://github.com/omacom/omarchy-pkgs/pull/6532) pending | `sudo pacman -U ./zedpl-bin-<VER>-1-<arch>.pkg.tar.zst` (registers `/usr/bin/zedsh` in `/etc/shells`); `omarchy pkg add zedpl-bin` |
+| 7 | **Arch Linux AUR** | Arch Linux (`x86_64`, `aarch64`) | On hold (AUR sign-ups closed) | PKGBUILD ready — use Channel 6 `.pkg.tar.zst` / Omarchy in the meantime |
+| 8 | **Nix Flake** | NixOS / Nix on Linux & macOS (`x86_64`, `aarch64`) | Live | `nix profile install github:ZedPL/zedc` · `nix run github:ZedPL/zedc -- --version` |
+| 9 | **Scoop Bucket** | Windows (`x86_64`, `aarch64`) | Live | `scoop bucket add zedpl https://github.com/ZedPL/scoop-bucket && scoop install zedpl` |
+| 10 | **WinGet** | Windows (`x86_64`, `aarch64`) | Initial PR [`#515765`](https://github.com/microsoft/winget-pkgs/pull/515765) pending | `winget install ZedPL.Zed` |
+| 11 | **Chocolatey** | Windows (`x86_64`) | Initial moderation in progress | `choco install zedpl` |
+| 12 | **PyPI (`zedpl`)** | Linux, macOS, Windows (`x86_64`, `aarch64`) | Live | `uv tool install zedpl` · `pipx install zedpl` · `pip install zedpl` (6 native PEP 427 wheels) |
+| 13 | **npm (`@zedpl/cli`)** | Linux, macOS, Windows (`x86_64`, `aarch64`) | Activating in `v0.9.1+` | `npm install -g @zedpl/cli` · `npx @zedpl/cli` (6 native platform packages + launcher shims) |
+| 14 | **Docker / GHCR OCI** | `linux/amd64`, `linux/arm64` | Live | `docker run --rm -v "$PWD:/work" -w /work ghcr.io/zedpl/zedpl:latest zedc --version` |
+| 15 | **GitHub Actions** | Linux, macOS, Windows (`x86_64`, `aarch64`) | Live | `uses: ZedPL/setup-zed@v0.9.0` |
+| 16 | **Portable WebAssembly (`wasm32-wasip1`)** | Any OS / ISA with `wasmtime` (or WASI host) | Live | `wasmtime --dir=. zedc-wasm32-wasi.wasm --version` |
+| 17 | **mise / asdf** | Linux & macOS (`x86_64`, `aarch64`) | Planned | `mise use asdf:ZedPL/asdf-zedpl` · `asdf plugin add zedpl https://github.com/ZedPL/asdf-zedpl` |
+| 18 | **Editor Extensions & TextMate Grammar** | VS Code, Cursor, Windsurf, VSCodium, Positron, Theia, Sublime, TextMate, JetBrains, Shiki | Live | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zedpl.zed-language-server) (`code --install-extension zedpl.zed-language-server`) · [Open VSX Registry](https://open-vsx.org/extension/zedpl/zed-language-server) (`codium --install-extension zedpl.zed-language-server`) · [`editors/textmate/`](https://github.com/ZedPL/zedc/tree/main/editors/textmate) |
 
 ```zed
 #!/usr/bin/env zedsh

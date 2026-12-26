@@ -6,7 +6,7 @@ Zed provides **three complementary layers** with zero external solver dependenci
 
 1. **Built-in Compiler Adversarial Testing (`zedc test`)** — zero-boilerplate property trials (`--trials` / `--seed`), boundary-value probing (`--distrust`), mutation testing (`--mutate`), bounded exhaustive multi-fault exploration (`--fault-all`), and 6 hostile-environment profiles (`--hostile`).
 2. **Built-in VOPR-Style Deterministic Fault-Injection Simulator (`zedc sim`) & Mockable Signal/EINTR Doubles** — multi-seed chaos testing over `RtPortHost`/`MockPortHost` with a durable-vs-pending torn-write WAL VFS double (`zed/selfhost/rt/vopr_sim/`), event fault bitmasks, strict `live_objects() == 0 && open_resources() == 0` zero-leak verification, `#transactional` vs `#idempotent(key)` durability checking, 1-minimal delta-debugging trace shrinking (`shrink_fault_mask`) with single-command `ZED_SIM_TRACE` reproducers, and value-scoped mockable `SignalPort` + `EINTR`-safe absolute monotonic deadlines (`zed/selfhost/verify/ffi_ctor_and_sig/`).
-3. **Pure-Zed Concolic Fuzzing & SMT Libraries (`libzed.fuzz_smt` + `libzed.smt`)** — dynamic byte-taint format inference, generational algebraic/bitvector concolic branch negation, schema-coherent mutation with automatic CRC32/Adler-32/XOR-sum/length recomputation, AFL-style edge-coverage frontier scheduling, `ddmin` / schema-aware 1-minimal shrinking, and a clean-room pure-Zed CDCL SAT + `QF_BV` / `QF_LIA` / `QF_IDL` / `QF_ABV` SMT solver with independently checked LRAT and Farkas proofs.
+3. **Pure-Zed Concolic, SMT & Structured-Program Differential Fuzzing Libraries (`libzed.fuzz_smt` + `libzed.smt`)** — unified in [`ZedPL/libzed`](https://github.com/ZedPL/libzed) under `src/fuzz_smt/`: dynamic byte-taint format inference, generational algebraic/bitvector concolic branch negation, schema-coherent mutation with automatic CRC32/Adler-32/XOR-sum/length recomputation, AFL-style edge-coverage frontier scheduling, `ddmin` / schema-aware 1-minimal shrinking, **deterministic grammar- and type-directed Zed program generators (`zed_fuzz_gen`, `zed_ast_gen`), bounded Zed source shrinking (`zed_prog_shrink`), a 5-mode differential execution & `@cryptosafe` oracle (`zed_diff_oracle`), and the standalone CLI runner (`zed_fuzz_cli`)**, backed by a clean-room pure-Zed CDCL SAT + `QF_BV` / `QF_LIA` / `QF_IDL` / `QF_ABV` SMT solver with independently checked LRAT and Farkas proofs.
 
 - **Standard Library (`libzed.fuzz_smt` & `libzed.smt`):** [`ZedPL/libzed`](https://github.com/ZedPL/libzed)
 - **Companion Wiki Guides:** [Home](Home) · [Features](Features) · [Partial Evaluation](Partial-Evaluation) · [Bootstrapping](Bootstrapping)
@@ -47,8 +47,13 @@ Clone [`ZedPL/libzed`](https://github.com/ZedPL/libzed) and run the end-to-end f
 git clone https://github.com/ZedPL/libzed.git
 cd libzed
 
-# 1. Run end-to-end taint, concolic, schema-mutator, and ddmin tests (5/5 pass)
+# 1. Run end-to-end taint, concolic, schema-mutator, ddmin, and structured Zed-program fuzzer tests
 zedc test --dot-assign src/fuzz_smt/fuzz_test.zed
+zedc test --dot-assign src/fuzz_smt/tests/zed_fuzz_gen_tests.zed
+zedc test --dot-assign src/fuzz_smt/tests/zed_fuzz_tests.zed
+
+# 1b. Run the unified structured differential fuzzer CLI directly from libzed.fuzz_smt
+zedc run --dot-assign src/fuzz_smt/zed_fuzz_cli.zed -- --seed 42 --count 10 --shrink
 
 # 2. Run pure-Zed CDCL SAT + QF_BV/QF_LIA/QF_IDL/QF_ABV solver tests (13/13 pass)
 zedc test --dot-assign src/smt/smt_sat_test.zed
@@ -80,6 +85,11 @@ Blind byte-flipping fuzzers stall at **0% penetration** on structured binary pro
 | `src/fuzz_smt/concolic.zed` | Symbolic path guards & generational branch flipping | `GuardOp`, `PathGuard`, `PathTrace`, `SolveResult`, `solve_single_guard`, `concolic_generational_candidates` | 1-step affine, bitmask, & shift inversion; fail-closed UNSAT |
 | `src/fuzz_smt/mutator.zed` | Structure-aware mutation & checksum recomputation | `FormatSchema`, `SchemaField`, `MutOp`, `schema_from_inferred`, `recompute_schema_fields`, `mutate_coherent` | 2-pass coherent repair (header/length/offset then CRC32/Adler-32/XOR) |
 | `src/fuzz_smt/corpus_shrink.zed` | Edge-coverage frontier corpus & 1-minimal shrinker | `CovMap`, `FuzzCorpus`, `cov_bucket`, `cov_edge_index`, `corpus_submit`, `shrink_ddmin`, `shrink_schema_aware` | $`O(1)`$ `0 B` bucket/edge hash; verified 1-minimal output |
+| `src/fuzz_smt/zed_fuzz_gen.zed` | Structured Zed torture-program generator & Zeller `ddmin` | `FUZZ_FEAT`, `FuzzGenConfig`, `GeneratedTorture`, `generate_torture_corpus`, `ddmin_shrink`, `audit_cryptosafe_pure` | Deterministic well-typed loops, unions, closures, BigInts, `quat`/`oct`, arrays, `@cryptosafe`; `PortCaps = []` |
+| `src/fuzz_smt/zed_ast_gen.zed` | Grammar- & type-aware AST program generator | `GenConfig`, `GeneratedProgram`, `generate_program`, `validate_generated_structure` | SplitMix64 + Xoshiro256++ seed-reproducible `DotAssign` programs; `PortCaps = []` |
+| `src/fuzz_smt/zed_prog_shrink.zed` | Bounded Zed source delta-minimizer | `ShrinkResult`, `shrink_program`, `shrink_program_bounded` | Chunked ddmin, `if`/`match` arm collapsing, expr simplification; total & budget-bounded |
+| `src/fuzz_smt/zed_diff_oracle.zed` | 5-mode differential execution & `@cryptosafe` oracle | `ModeOutcome`, `OracleVerdict`, `evaluate_with_source`, `check_cryptosafe_policy`, `format_report` | Compares `zedi`, `-O0`, `-O2`, `ZED_S1_VERIFY_LIVE_ZERO=1`, `ZED_RT_STRICT=1`; fail-closed lattice |
+| `src/fuzz_smt/zed_fuzz_cli.zed` | Standalone structured differential fuzzer CLI runner | `parse_cli`, `dispatch_cli`, `run_fuzz_cli`, `main` | Least-privilege `stdio` grant only; `--seed`, `--count`, `--shrink`, `--no-cryptosafe` |
 | `src/smt/core.zed` (+ `cdcl/*`, `theories/*`) | Clean-room pure-Zed CDCL SAT & CDCL(T) SMT solver | `smt_solve_sat_certified`, `smt_solve_bv_certified`, `smt_solve_idl_certified`, `smt_solve_lra_certified`, `smt_solve_abv_certified` | Independently verified models, $`O(\lvert C\rvert)`$ LRAT & Farkas UNSAT proofs |
 
 ### Why Each Stage Matters

@@ -110,5 +110,5 @@ Beyond built-in `zedc test` (`--trials`, `--distrust`, `--mutate`, `--fault-all`
 
 - **[Unified Memory Plan](Unified-Memory-Plan)** — `UMP-0..UMP-8` memory planner, `OutcomeDisjointRestitution`, constant-stack codecs, `OptFallback` ledger, and Lean 4 UMP proofs.
 - **[Fuzzing & Concolic Testing](Fuzzing-and-Concolic-Testing)** — Practical guide to `zedc test`, VOPR `zedc sim`, `libzed.fuzz_smt`, and pure-Zed `libzed.smt`.
-- **[Bootstrapping](Bootstrapping)** — Hermetic `stage1 -> stage2 == stage3` fixpoint, deterministic `jobs=1 == jobs=N` parallel compilation, `rust-bootstrap-v0.1` ledger, and Wheeler DDC.
+- **[Bootstrapping](Bootstrapping)** — Hermetic `stage1 -> stage2 == stage3` fixpoint, deterministic `jobs=1 == jobs=N` parallel compilation, stepping-stone bootstrap ledger, and Wheeler DDC.
 - **[Tooling & MCP](Tooling-and-MCP)** — CLI verification gates (`zedc proof --audit`, `zedc kernel-gate`, `zedc opt-audit`, `zedc cache`) and the **20-tool** LSP-backed MCP `2024-11-05` server.

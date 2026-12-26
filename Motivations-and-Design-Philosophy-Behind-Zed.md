@@ -238,14 +238,12 @@ To parallelize `xs >< op` across CPU cores, the checker proves algebraic laws (a
 
 Because IEEE 754 floating-point addition is not associative, naive parallel summation varies by thread count. By default, Zed evaluates every floating-point reduction over a **canonical balanced binary tree** determined solely by input length, delivering **bit-identical results across 1, 8, or 128 cores** at logarithmic parallel depth, with no hidden FMA contraction, **boundary-only IEEE-754 NaN canonicalization** (keeping inner arithmetic loops branch-free while canonicalizing bit-identically to `0x7ff8_0000_0000_0000` at every observation/boxing boundary, with `--debug-nan-origin` for origin tracing), and certified `<= 0.5 ULP` correctly rounded elementary math with exact Payne–Hanek range reduction (`zed/selfhost/num/elem_cr/`). When you explicitly want a different point on the accuracy-versus-speed curve, you write it directly on the reduction:
 
-```text
-// Canonical tree: bit-identical at every core count
-total   = readings >< (+);
-// Neumaier compensated summation on the canonical tree
-precise = readings >< (+) compensated;
-// Schedule-dependent speed; variation recorded in the type
-fast    = readings >< (+) unordered;
-```
+<pre><code><i>// Canonical tree: bit-identical at every core count</i>
+total   = readings &gt;&lt; (+);
+<i>// Neumaier compensated summation on the canonical tree</i>
+precise = readings &gt;&lt; (+) compensated;
+<i>// Schedule-dependent speed; variation recorded in the type</i>
+fast    = readings &gt;&lt; (+) <b>unordered</b>;</code></pre>
 
 ### Opt-in quantization, integerization, and fast approximations
 Strict IEEE 754 `f64`/`f32` (and exact `int`/`rat`) is Zed's inviolable default everywhere. At the same time, modern hardware—from GPUs and AVX-512/AMX/SME CPUs to WebAssembly SIMD128 and FPU-less microcontrollers—delivers 8× to 100× higher throughput and bandwidth on low-precision integer, fixed-point, microscaling float, and approximate transcendental units. Rather than exposing an unsafe global `-ffast-math` switch, Zed provides three orthogonal, explicitly opted-in mechanisms:
@@ -278,13 +276,11 @@ Files, standard streams, clocks, sockets, databases, and child processes enter a
 
 Because ports are ordinary values, tests substitute any port with plain data without a mock framework:
 
-```text
-late(deadline: Instant) -> bool = now().s > deadline.s
-  test with now = () -> Instant(s: 3600r) {
-    Instant(s: 3599r) -> true,
-    Instant(s: 3600r) -> false
-  }
-```
+<pre><code>late(deadline: <b>Instant</b>) -&gt; <b>bool</b> = now().s &gt; deadline.s
+  <b>test</b> <b>with</b> now = () -&gt; <b>Instant</b>(s: 3600r) {
+    <b>Instant</b>(s: 3599r) -&gt; <b>true</b>,
+    <b>Instant</b>(s: 3600r) -&gt; <b>false</b>
+  }</code></pre>
 
 Persistent tables (`store(...)` checked against SQL schemas at build time), lossless layered codecs (`m.stdin::bytes.via(utf8Text().then(json(Event)))`), low-overhead **nanosecond monotonic timers** (Linux vDSO `CLOCK_MONOTONIC`, macOS `CLOCK_UPTIME_RAW`, Windows 128-bit QPC, WASI `clock_time_get` alongside wall clocks), and immutable value-threaded **`Random`** (`Random.from_seed` deterministic Xoshiro256++ PRNG with `split()`, plus `Random.system` ChaCha20 CSPRNG with continuous **NIST SP 800-90B** Repetition Count & Adaptive Proportion entropy health monitoring and fail-closed `#insufficientEntropy`/`#entropyHealthFailed`/`#nonCryptoRng` errors) attach cleanly to Zed's capability and value model. The checker sizes every internal queue directly from the dependency graph (confining back-pressure strictly to external ports) and launches child processes directly from argument arrays with no shell.
 

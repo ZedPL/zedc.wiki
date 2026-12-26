@@ -28,39 +28,37 @@ Inside a method definition there is **no in-place mutation and no `mut` keyword*
 - **State + return value (`-> (S, R)`):** `old = c*.take(d);` desugars to `(c', old) = c.take(d);` (commits `result.0` as `c'`, binds `result.1` to `old`).
 - **Nested paths & zero-alloc execution:** `outer.sub.c*.m(a)` and `g[j]*.m(a)` peel fields/indices, invoke `m` once on the leaf, and rebuild back to `outer'` / `g'`. Multi-level loop `Theta` SROA + hot inlining keeps fields in CPU registers (`0 B` heap), and heap-resident structs reuse dead `RC == 1` slots in place via Perceus (see [Unified Memory Plan](Unified-Memory-Plan)). Disjoint batch mutation in `for` waves (`xs*.push(v)`, `g[j]*.relax(d)`) is guarded by static injectivity proofs.
 
-```zed
-struct Counter { n: int, step: int }
+<pre><code><b>struct</b> Counter { n: <b>int</b>, step: <b>int</b> }
 
-// Pure methods (no `mut`): return `Counter` (`-> S`) or `(Counter, int)` (`-> (S, R)`).
-Counter.bump(d: int) -> Counter = this with { n = this.n + d };
+<i>// Pure methods (no `mut`): return `Counter` (`-&gt; S`) or `(Counter, int)` (`-&gt; (S, R)`).</i>
+Counter.bump(d: <b>int</b>) -&gt; Counter = <b>this</b> <b>with</b> { n = <b>this</b>.n + d };
 
-Counter.take(d: int) -> (Counter, int) = (this with { n = this.n + d }, this.n);
+Counter.take(d: <b>int</b>) -&gt; (Counter, <b>int</b>) = (<b>this</b> <b>with</b> { n = <b>this</b>.n + d }, <b>this</b>.n);
 
-// Readout 1 (Form 3): private `initial c`, bare trailing `c'` returns final state.
-count_tail(k: int) -> int {
-  final_c = loop i {
-    initial c = Counter(n: 0, step: 2);
-    while i < k;
+<i>// Readout 1 (Form 3): private `initial c`, bare trailing `c'` returns final state.</i>
+count_tail(k: <b>int</b>) -&gt; <b>int</b> {
+  final_c = <b>loop</b> i {
+    <b>initial</b> c = Counter(n: 0, step: 2);
+    <b>while</b> i &lt; k;
     c*.bump(c.step);
     c'
   };
   final_c.n
 }
 
-// Readout 2 (Form 2): dot-exposed final frame (`initial .c` -> `r.c`, `.seen'`).
-count_frame(k: int) -> int {
-  r = loop i {
-    initial .c = Counter(n: 0, step: 2);
-    initial seen = 0;
-    while i < k;
+<i>// Readout 2 (Form 2): dot-exposed final frame (`initial .c` -&gt; `r.c`, `.seen'`).</i>
+count_frame(k: <b>int</b>) -&gt; <b>int</b> {
+  r = <b>loop</b> i {
+    <b>initial</b> .c = Counter(n: 0, step: 2);
+    <b>initial</b> seen = 0;
+    <b>while</b> i &lt; k;
     old = c*.take(c.step);
     .seen' = seen + old;
   };
   r.c.n + r.seen'
 }
 
-main() -> int = count_tail(4) + count_frame(4);
-```
+main() -&gt; <b>int</b> = count_tail(4) + count_frame(4);</code></pre>
 
 ---
 
@@ -72,20 +70,18 @@ Zed provides first-class bidirectional maps (`BiMap`) alongside total and partia
 - **Auto-total constant maps & zero-alloc `S0` folding:** Grouping symbolic wire/opcode/register constants into a constant map or `BiMap` lets `zed-check` prove in-domain lookups total (zero `#notFound`, zero `else` boilerplate), while universal partial evaluation ($`\mathbf{S}_0`$) folds constant-key lookups to bare immediates at compile time (`0 B` heap, zero runtime lookup).
 - **Zero bare magic numbers:** Use bare `#atom`s for internal discriminants (`type LogicOp = #bic | #orn | #eon;`) and grouped maps or `BiMap`s for external numeric wire/ABI/ISA tables — never flat `PREFIX_A = 0; PREFIX_B = 1;` clusters or long `op == 30 || op == 32 || ...` disjunctions.
 
-```zed
-// Internal discriminant: bare atoms (no wire integer needed).
-type LogicOp = #bic | #orn | #eon;
+<pre><code><i>// Internal discriminant: bare atoms (no wire integer needed).</i>
+<b>type</b> LogicOp = <b>#bic</b> | <b>#orn</b> | <b>#eon</b>;
 
-// Wire/ISA bidirectional table: forward lookup `OPCODE[#add]` and inverse `OPCODE.inv[1]`.
-OPCODE: (#add | #sub | #mul) <-> int[1..=3] = {
-  #add <-> 1,
-  #sub <-> 2,
-  #mul <-> 3,
+<i>// Wire/ISA bidirectional table: forward lookup `OPCODE[#add]` and inverse `OPCODE.inv[1]`.</i>
+OPCODE: (<b>#add</b> | <b>#sub</b> | <b>#mul</b>) &lt;-&gt; <b>int</b>[1..=3] = {
+  <b>#add</b> &lt;-&gt; 1,
+  <b>#sub</b> &lt;-&gt; 2,
+  <b>#mul</b> &lt;-&gt; 3,
 };
 
-encode(op: #add | #sub | #mul) -> int[1..=3] = OPCODE[op];
-decode(code: int[1..=3]) -> #add | #sub | #mul = OPCODE.inv[code];
-```
+encode(op: <b>#add</b> | <b>#sub</b> | <b>#mul</b>) -&gt; <b>int</b>[1..=3] = OPCODE[op];
+decode(code: <b>int</b>[1..=3]) -&gt; <b>#add</b> | <b>#sub</b> | <b>#mul</b> = OPCODE.inv[code];</code></pre>
 
 ---
 
@@ -97,17 +93,15 @@ Rather than hand-writing ad-hoc byte scanners or text parsers, Zed lets you decl
 - **Exact token refinements:** `type Word = Utf8String matching grammar { alpha+ };` refines strings by exact grammar membership.
 - **Binary wire grammars:** Binary facets (`with bits(1..=64)`, `with bitorder(#msb | #lsb)`, `with endian(#big | #little)`, `with length(n)`) derive `.parseBytes` and `.serializeBytes` (text and binary grammar clauses are never mixed in the same declaration; see [`zed/lib/net/tcp_ip_stack.zed`](https://github.com/ZedPL/zedc/blob/main/zed/lib/net/tcp_ip_stack.zed)).
 
-```zed
-struct Vec3 grammar {
-  "(" x: f64 "," y: f64 "," z: f64 ")"
+<pre><code><b>struct</b> Vec3 <b>grammar</b> {
+  "(" x: <b>f64</b> "," y: <b>f64</b> "," z: <b>f64</b> ")"
 }
 
-struct FrameHeader grammar {
-  version: u8 with bits(4),
-  flags: u8 with bits(4),
-  length: u16 with endian(#big),
-}
-```
+<b>struct</b> FrameHeader <b>grammar</b> {
+  version: <b>u8</b> <b>with</b> bits(4),
+  flags: <b>u8</b> <b>with</b> bits(4),
+  length: <b>u16</b> <b>with</b> <b>endian</b>(<b>#big</b>),
+}</code></pre>
 
 ---
 
@@ -124,35 +118,33 @@ Zed has **zero `null`**, **zero exceptions**, and **zero `Result`/`Option` wrapp
   - Positive relational guards (`while i < xs.len`, `if xs.len > 0`, `while stk.len > 0`) prove `xs[i]`, `xs.set(i, v)`, and `stk.pop()` statically total with zero runtime check.
 - **`RC == 1` in-place `.set` & `OutcomeDisjointRestitution`:** Prefer bounds-checking **before** `.set` (`if idx >= 0 && idx < xs.len { xs.set(idx, val) } else { xs }`), which proves `xs.set(idx, val)` statically total with `xs` uniquely owned (`RC == 1`, `O(1)` in-place update, zero `#outOfBounds` branch). When a fallible update keeps an explicit failure arm whose outcome is disjoint from the success update (e.g., `xs.set(i, v) else #outOfBounds -> @sentinel xs`), the compiler's **Generalized Outcome-Disjoint Restitution** pass (machine-checked in Lean 4 `ZedVerify.OutcomeDisjointRestitution`) restores uniqueness (`RC == 2 -> RC == 1`) so in-place reuse is preserved without CoW cloning.
 
-```zed
-// 1. Disjoint domain-atom rewrite (0 warnings, omit @sentinel)
-lookup_user(users: int ->? int, uid: int) -> int | #userNotFound =
-  users.get(uid) else #notFound -> #userNotFound;
+<pre><code><i>// 1. Disjoint domain-atom rewrite (0 warnings, omit @sentinel)</i>
+lookup_user(users: <b>int</b> -&gt;? <b>int</b>, uid: <b>int</b>) -&gt; <b>int</b> | <b>#userNotFound</b> =
+  users.get(uid) <b>else</b> <b>#notFound</b> -&gt; <b>#userNotFound</b>;
 
-// 2. Explicit @sentinel in-domain default (single- and double-ended forms, 0 warnings)
-at_or_neg1(xs: [int], i: int) -> int = xs[i] else #outOfBounds -> @sentinel -1;
+<i>// 2. Explicit @sentinel in-domain default (single- and double-ended forms, 0 warnings)</i>
+at_or_neg1(xs: [<b>int</b>], i: <b>int</b>) -&gt; <b>int</b> = xs[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> -1;
 
-clamp_index_read(xs: [int], i: int, hi_cap: int) -> int =
-  xs[i] else #outOfBounds -> if i < 0 then @sentinel -1 else @sentinel hi_cap;
+clamp_index_read(xs: [<b>int</b>], i: <b>int</b>, hi_cap: <b>int</b>) -&gt; <b>int</b> =
+  xs[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b>if</b> i &lt; 0 <b>then</b> <b><i>@sentinel</i></b> -1 <b>else</b> <b><i>@sentinel</i></b> hi_cap;
 
-// Equivalent wrapped double-ended form:
-clamp_index_wrapped(xs: [int], i: int, hi_cap: int) -> int =
-  xs[i] else #outOfBounds -> @sentinel if i < 0 then -1 else hi_cap;
+<i>// Equivalent wrapped double-ended form:</i>
+clamp_index_wrapped(xs: [<b>int</b>], i: <b>int</b>, hi_cap: <b>int</b>) -&gt; <b>int</b> =
+  xs[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> <b>if</b> i &lt; 0 <b>then</b> -1 <b>else</b> hi_cap;
 
-// 3. Statically total bounded char_at / byte_at / relational loop indexing (zero else!)
-hex_nibble(n: int[0..=15]) -> Utf8String = "0123456789abcdef".char_at(n);
+<i>// 3. Statically total bounded char_at / byte_at / relational loop indexing (zero else!)</i>
+hex_nibble(n: <b>int</b>[0..=15]) -&gt; <b>Utf8String</b> = "0123456789abcdef".char_at(n);
 
-sum_bytes(s: Utf8String) -> int = loop i {
-  initial acc = 0;
-  while i < s.byte_len;
+sum_bytes(s: <b>Utf8String</b>) -&gt; <b>int</b> = <b>loop</b> i {
+  <b>initial</b> acc = 0;
+  <b>while</b> i &lt; s.byte_len;
   acc' = acc + s.byte_at(i);
   acc'
 };
 
-// 4. Statically total RC == 1 in-place array update
-safe_set(xs: [int], idx: int, val: int) -> [int] =
-  if idx >= 0 && idx < xs.len { xs.set(idx, val) } else { xs };
-```
+<i>// 4. Statically total RC == 1 in-place array update</i>
+safe_set(xs: [<b>int</b>], idx: <b>int</b>, val: <b>int</b>) -&gt; [<b>int</b>] =
+  <b>if</b> idx &gt;= 0 &amp;&amp; idx &lt; xs.len { xs.set(idx, val) } <b>else</b> { xs };</code></pre>
 
 ---
 
@@ -164,14 +156,12 @@ safe_set(xs: [int], idx: int, val: int) -> [int] =
 - **Canonical layout limits:** Strictly **2 ASCII spaces** per indent (`CANON_INDENT_WIDTH = 2`), **`<= 110` columns** (`CANON_LINE_WIDTH = 110`), `<= 500` LOC/file, `<= 80` LOC/function, LF endings, flush colons (`x: int = 1;`), tight `^` (`2^32`), tight ranges (`0..<n`), tight `.` on exposed targets (`.x = e;`), and canonical punning (`Point(x:, y:)` rather than `Point(x: x, y: y)`). Always run `zedc fmt <file.zed>` rather than manual line wrapping.
 - **Checked `ZedDoc` (`zedc doc --test --document-private --strict-links --dot-assign`):** Start every module with `//!`, place `///` above every top-level declaration, use `[sym]` for checked cross-links, and wrap non-link brackets (`` `[int]` ``, `` `xs[i]` ``, `` `int[0..=15]` ``) in backticks so `--strict-links` reports zero unresolved links.
 
-```zed
-import libzed.core.text;
-import libzed.algo.sort;
-import syntax.token.{Token, TokenKind};
+<pre><code><b>import</b> libzed.core.text;
+<b>import</b> libzed.algo.sort;
+<b>import</b> syntax.token.{Token, TokenKind};
 
-/// Formats a point with canonical punning and tight range iteration.
-struct Point { x: int, y: int }
-```
+<i>/// Formats a point with canonical punning and tight range iteration.</i>
+<b>struct</b> Point { x: <b>int</b>, y: <b>int</b> }</code></pre>
 
 ---
 
@@ -192,14 +182,12 @@ Zed scripts execute natively via multi-call **`zedi`** ("Jedi" — JIT default, 
 - **Single-stream `|` pipelines & `with stderr:`:** Bare `` `cmd1` | `cmd2` `` is rejected (`E_PIPE_UNHANDLED_STDERR`) until `stderr` is routed via `with stderr: #drop | #merge | m.stderr | fs["e.log"] | fs["e.log"]::append | => errVar` (plus `with cwd:`, `with env:`, `with timeout:`, `with bytes: true`, `with exit: #capture`), paired with rightward `=>` bindings/sinks.
 - **Universal Unix-structured paths & `S0` guard tree-shaking:** Verified across **9/9 Cross-OS × Cross-ISA CI** (Linux/macOS/Windows `x86_64`+`aarch64`, QEMU `aarch64`+`riscv64`, `wasm32-wasi`), all Zed filesystem paths use `/` separators — on Windows hosts, `rt/win_path` transparently translates `/c/Users/alice/app.zed` ↔ `\\?\C:\Users\alice\app.zed` and UNC `//srv/sh/a.zed` ↔ `\\?\UNC\srv\sh\a.zed`. Platform-specific code branches using ordinary `target_os()`, `target_isa()`, or `TargetSpec` guards — compile-time `S0` folding type-checks every branch on every host and erases **100% of unselected OS/ISA branches, strings, and platform adapters to `0 B` per binary**.
 
-```zed
-#!/usr/bin/env zedi
-// Multi-stage pipeline with explicit `with prop: val` routing and `=>` sinks.
-`rg`["WARN", "src/"] with stderr: => rg_err
-  | `sort` with stderr: m.stderr
-  | `uniq`["-c"] with stderr: #drop
-  => summary;
-```
+<pre><code><i>#!/usr/bin/env zedi</i>
+<i>// Multi-stage pipeline with explicit `with prop: val` routing and `=&gt;` sinks.</i>
+`rg`["WARN", "src/"] <b>with</b> stderr: =&gt; rg_err
+  | `sort` <b>with</b> stderr: m.stderr
+  | `uniq`["-c"] <b>with</b> stderr: <b>#drop</b>
+  =&gt; summary;</code></pre>
 
 ---
 

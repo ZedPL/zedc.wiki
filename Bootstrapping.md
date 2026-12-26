@@ -5,7 +5,7 @@ This guide provides crystal-clear, reproducible instructions for both everyday b
 1. **Install signed [`zedc`](Command-Line-Options) (compiler/LSP/MCP), [`zedi`](Zedi-and-Zedsh) (*"Jedi"* — interpreter, JIT script runner, and REPL), and [`zedsh`](Zedi-and-Zedsh) (typed shell) across all 16 cross-platform channels** (including **Omarchy & Arch Linux** via `.pkg.tar.zst` packages on GitHub Releases and `omacom/omarchy-pkgs`) or **self-rebuild `zedc` from prebuilt 6-target native + WASI release binaries** (zero Rust toolchain required).
 2. **Cross-compile standalone programs across 9/9 Cross-OS × Cross-ISA CI targets** — Linux/macOS/Windows (`x86_64`/`aarch64`, with Unix-structured Windows paths `/c/...` & `//srv/sh/...`), QEMU (`aarch64`/`riscv64`), and WASI Preview 1 (`wasm32-wasi`) — with zero external platform SDKs via Zed's 3-tier unified-ABI x86-64/ARM64 backends (`regalloc_verify` + Pettis–Hansen PGO layout), `S0` `target_os()`/`target_isa()`/`TargetSpec` guard tree-shaking (`0 B` unselected OS/ISA branches, strings, and platform adapters), and pure-Zed linkers (`zedc_full` native ELF64 `build` down to `568 B`).
 3. **Run the 146-module pure-Zed selfhost verification, benchmark, and parity suites** (`PortCaps = []`) plus deterministic `jobs=1 == jobs=N` parallel compilation (`ZED_COMPILE_JOBS`), Quartz critical-path profiling (`zedc profile`), and the global bounded-LRU build cache (`$ZED_CACHE_DIR`).
-4. **Bootstrap from scratch from the retired legacy Rust genesis compiler (`rust-bootstrap-v0.1`)**, verifying the hermetic bit-identical **`stage1 -> stage2 == stage3` fixpoint (`7.57s` / `4.53 MB` stripped, `2.96×` faster & `5.00×` smaller vs. Cranelift-Speed `stage1` `22.41s` / `22.69 MB`, bit-identical SHA-256)**, Wheeler Diverse Double-Compiling (DDC) equivalence (`zedc verify-fixpoint`), and Lean 4 (`--trust=0`, **`2,241` theorems**, `0` `sorry`, `0` custom axioms) proof-kernel soundness (`zedc kernel-gate`).
+4. **Bootstrap from scratch from the retired Rust genesis compiler**, verifying the hermetic bit-identical **`stage1 -> stage2 == stage3` fixpoint (`7.57s` / `4.53 MB` stripped, `2.96×` faster & `5.00×` smaller vs. Cranelift-Speed `stage1` `22.41s` / `22.69 MB`, bit-identical SHA-256)**, Wheeler Diverse Double-Compiling (DDC) equivalence (`zedc verify-fixpoint`), and Lean 4 (`--trust=0`, **`2,241` theorems**, `0` `sorry`, `0` custom axioms) proof-kernel soundness (`zedc kernel-gate`).
 
 - **Compiler Repository:** <https://github.com/ZedPL/zedc>
 - **Standard Library:** <https://github.com/ZedPL/libzed>
@@ -38,19 +38,19 @@ uv tool install zedpl                                                  # PyPI na
 mise use asdf:ZedPL/asdf-zedpl                                         # mise / asdf
 docker run --rm ghcr.io/zedpl/zedpl:latest --version                   # Docker / GHCR multi-arch OCI
 code --install-extension zedpl.zed-language-server                     # VS Code Marketplace (& Open VSX)
-# Plus APT/RPM (.deb / .rpm) & tar.xz/zip/WASI bundles on GitHub Releases, and CI action `ZedPL/setup-zed@v0.9.0`.
+# Plus APT/RPM (.deb / .rpm) & tar.xz/zip/WASI bundles on GitHub Releases, and CI action `ZedPL/setup-zed@main`.
 ```
 
 | # | Target ID | Published Release Archive & Standalone Seed | Binary Format & ABI |
 | --- | --- | --- | --- |
-| 1 | `x86_64-linux` | `zedpl-v0.9.0-x86_64-linux.tar.xz` (`zedc-x86_64-linux`) | ELF64 (`W^X`), SysV AMD64 |
-| 2 | `aarch64-linux` | `zedpl-v0.9.0-aarch64-linux.tar.xz` (`zedc-aarch64-linux`) | ELF64 (`W^X`), AAPCS64 Linux (native + QEMU verified; `riscv64` QEMU verified) |
-| 3 | `x86_64-macos` | `zedpl-v0.9.0-x86_64-macos.tar.xz` (`zedc-x86_64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, SysV AMD64 |
-| 4 | `aarch64-macos` | `zedpl-v0.9.0-aarch64-macos.tar.xz` (`zedc-aarch64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, Apple ARM64 (`x18` reserved) |
-| 5 | `x86_64-windows` | `zedpl-v0.9.0-x86_64-windows.zip` (`zedc-x86_64-windows.exe`) | PE32+ / COFF + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Win64 x64 |
-| 6 | `aarch64-windows` | `zedpl-v0.9.0-aarch64-windows.zip` (`zedc-aarch64-windows.exe`) | PE32+ / COFF ARM64 + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Windows ARM64 (`x18` TEB) |
+| 1 | `x86_64-linux` | `zedpl-<tag>-x86_64-linux.tar.xz` (`zedc-x86_64-linux`) | ELF64 (`W^X`), SysV AMD64 |
+| 2 | `aarch64-linux` | `zedpl-<tag>-aarch64-linux.tar.xz` (`zedc-aarch64-linux`) | ELF64 (`W^X`), AAPCS64 Linux (native + QEMU verified; `riscv64` QEMU verified) |
+| 3 | `x86_64-macos` | `zedpl-<tag>-x86_64-macos.tar.xz` (`zedc-x86_64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, SysV AMD64 |
+| 4 | `aarch64-macos` | `zedpl-<tag>-aarch64-macos.tar.xz` (`zedc-aarch64-macos`) | Mach-O 64 + chained fixups + Developer ID `org.zedpl.*` notarization, Apple ARM64 (`x18` reserved) |
+| 5 | `x86_64-windows` | `zedpl-<tag>-x86_64-windows.zip` (`zedc-x86_64-windows.exe`) | PE32+ / COFF + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Win64 x64 |
+| 6 | `aarch64-windows` | `zedpl-<tag>-aarch64-windows.zip` (`zedc-aarch64-windows.exe`) | PE32+ / COFF ARM64 + IAT + SEH + Authenticode + Unix paths (`/c/...`, `//srv/sh/...`), Windows ARM64 (`x18` TEB) |
 | 7 | `wasm32-wasip1` (`wasm32-wasi`) | `zedc-wasm32-wasi.wasm` | Wasm32 WASI Preview 1 (`wasi_snapshot_preview1`) |
-| — | Linux Packages & Checksums | `zedpl_0.0.1_{amd64,arm64}.deb`, `zedpl-0.0.1-1.{x86_64,aarch64}.rpm`, `SHA256SUMS.txt` | nFPM `.deb`/`.rpm` + SHA-256 manifest & SLSA provenance |
+| — | Linux Packages & Checksums | `zedpl_<version>_{amd64,arm64}.deb`, `zedpl-<version>-1.{x86_64,aarch64}.rpm`, `SHA256SUMS.txt` | nFPM `.deb`/`.rpm` + SHA-256 manifest & SLSA provenance |
 
 ### 1.1 Download & Verify the Prebuilt Release Binary
 
@@ -79,7 +79,6 @@ With any prebuilt native `zedc` binary (and a standard C99 `cc` for the temporar
 git clone https://github.com/ZedPL/zedc.git
 git clone https://github.com/ZedPL/libzed.git
 cd zedc
-git checkout v0.9.0
 
 mkdir -p build/rebuild/{dir_a,dir_b,out}
 cp -R zed/selfhost zed/backend build/rebuild/dir_a/
@@ -249,24 +248,18 @@ On bare-metal Linux hosts with hardware performance monitoring counters exposed,
 
 ---
 
-## 4. Bootstrapping from Scratch via the Retired Rust Genesis Compiler (`rust-bootstrap-v0.1`)
+## 4. Bootstrapping from Scratch via the Retired Rust Genesis Compiler
 
-Compiled executables are **never** committed to Git history. Once the Rust bootstrap host (`crates/`) is retired from `main`, the complete Rust genesis compiler (`stage0`) remains permanently preserved in [`ZedPL/zedc`](https://github.com/ZedPL/zedc) at the immutable tag **`rust-bootstrap-v0.1`** (and the initial sealed self-hosted compiler chain at **`zed0-v0.1`**), allowing anyone to audit and reproduce the entire self-hosted `zed0` chain from readable Rust and C99 source code without trusting any prebuilt binary.
+Compiled executables are **never** committed to Git history. With the Rust bootstrap host (`crates/`) retired from `main`, the complete historical Rust genesis compiler (`stage0`) remains permanently preserved in [`ZedPL/zedc`](https://github.com/ZedPL/zedc) at the immutable genesis tag (`<genesis-tag>`), allowing anyone to audit and reproduce the entire self-hosted `zed0` chain from readable Rust and C99 source code without trusting any prebuilt binary.
 
-| Anchor Tag | Role |
+| Anchor | Role |
 | --- | --- |
-| `rust-bootstrap-v0.1` | Retired Rust bootstrap compiler (`stage0` / `zedc-Rust`) — update the single `RUST_BOOTSTRAP_SHA` line below to the final `rust-bootstrap-v0.1` commit hash at retirement |
-| `zed0-v0.1` | Initial sealed self-hosted `stage2 == stage3` Wheeler-DDC compiler chain |
+| `<genesis-tag>` | Retired Rust bootstrap compiler (`stage0` / `zedc-Rust`) archived in git history |
+| `zed0` seal | Initial sealed self-hosted `stage2 == stage3` Wheeler-DDC compiler chain |
 
-```bash
-# Pre-retirement placeholder SHA
-# (update this single line when cutting the final `rust-bootstrap-v0.1` tag)
-RUST_BOOTSTRAP_SHA=96d04e55267b5d28ba0c5eeb716d9fdf40fb6660
-```
+### 4.1 Prerequisites & Checking Out the Retired Rust Genesis Tag
 
-### 4.1 Prerequisites & Checking Out `rust-bootstrap-v0.1`
-
-- **Rust toolchain:** The exact channel pinned in `rust-toolchain.toml` at `rust-bootstrap-v0.1` (`nightly-2026-11-18` with `rustfmt`, `clippy`, and `llvm-tools`).
+- **Rust toolchain:** The exact channel pinned in `rust-toolchain.toml` at `<genesis-tag>`.
 - **Linux linker tools:** `lld` and a C99 compiler (`cc`) for linking `zed/selfhost/stage1_driver/rt_shim.c`.
 - **Optional formal-proof & digest tools:** `lean` (Lean 4 for `--trust=0` proof-kernel verification), `b3sum` (BLAKE3-256), `wabt` (`wasm-validate`), and `wasmtime`.
 
@@ -275,10 +268,9 @@ git clone https://github.com/ZedPL/zedc.git
 git clone https://github.com/ZedPL/libzed.git
 cd zedc
 
-# Pull and check out the immutable retired Rust bootstrap tag, then verify its commit SHA
+# Pull and check out the immutable retired Rust genesis tag
 git fetch --tags origin
-git checkout rust-bootstrap-v0.1
-test "$(git rev-parse HEAD)" = "$RUST_BOOTSTRAP_SHA"
+git checkout <genesis-tag>
 ```
 
 ### 4.2 Build `stage0` (`zedc-Rust`) & Audit Lean 4 Proof Kernel Soundness
@@ -367,7 +359,7 @@ Verified pure-Zed `zedc_full` self-compilation fixpoint (`x86_64-linux`):
 | Cranelift-Speed `stage1` (host `stage0` bootstrap) | `22.41s` | `22.69 MB` | Distinct host-compiled genesis compiler |
 | **Pure-Zed `stage2 == stage3`** (`stage2 -> stage3` self-compilation) | **`7.57s`** (**`2.96×` faster**) | **`4.53 MB`** (**`5.00×` smaller**) | **Bit-identical SHA-256** (`stage2.o == stage3.o` & `stage2 == stage3`) |
 
-*(Historical pre-cut minimal-driver `zed0-v0.1` anchor: `stage1` `6,869,832 B` / `72.57s` → `stage2 == stage3` `1,349,776 B`, SHA-256 `e1d02d6d0fefad357b18f9c9381240a1b7ef7c5134dac4b340bd83252b053288`, BLAKE3 `8838ba2074fa83174181470ea408d2393b238c7155d89f7d591b77d3fcc1efd7`.)*
+*(Historical pre-cut minimal-driver `zed0` anchor: `stage1` `6,869,832 B` / `72.57s` → `stage2 == stage3` `1,349,776 B`, SHA-256 `e1d02d6d0fefad357b18f9c9381240a1b7ef7c5134dac4b340bd83252b053288`, BLAKE3 `8838ba2074fa83174181470ea408d2393b238c7155d89f7d591b77d3fcc1efd7`.)*
 
 Once `stage3` is verified bit-identical to `stage2`, check out `main` (or a release tag) and use `stage3` via **Section 1.2** above to advance forward through any post-retirement pure-Zed commits with zero Rust toolchain.
 
@@ -403,24 +395,24 @@ cmp -s build/bootstrap/out/stage2   build/bootstrap/out/stage2_B
 
 ## 5. Trusting-Trust Bootstrap Chain & Breaking-Change Migration Ledger
 
-To defend permanently against Ken Thompson's *"Reflections on Trusting Trust"* attack — even years after the Rust bootstrap compiler is retired and regardless of future language, syntax, IR, ABI, or CLI evolution — `ZedPL/zedc` enforces an **unbroken stepping-stone bootstrap chain** starting from the archived Rust genesis compiler (`rust-bootstrap-v0.1`):
+To defend permanently against Ken Thompson's *"Reflections on Trusting Trust"* attack — even years after the Rust bootstrap compiler is retired and regardless of future language, syntax, IR, ABI, or CLI evolution — `ZedPL/zedc` enforces an **unbroken stepping-stone bootstrap chain** starting from the archived Rust genesis compiler:
 
 ### 5.1 Stepping-Stone Invariant
 
 1. **No binary-only leaps:** Every pure-Zed `zedc` release (and every breaking language, grammar, ABI, CLI, or self-hosting change on `main`) MUST compile cleanly from its immediate predecessor stepping-stone compiler `step_{k-1}` without requiring any prebuilt binary downloaded from the internet.
-2. **Mandatory bridge commits for breaking changes:** Whenever a future change introduces new syntax, semantics, or runtime ABI features that the compiler itself will later adopt, the change lands in two ordered commits (with a pinned tag `bootstrap-step-N` on the bridge):
+2. **Mandatory bridge commits for breaking changes:** Whenever a future change introduces new syntax, semantics, or runtime ABI features that the compiler itself will later adopt, the change lands in two ordered commits (with a pinned stepping-stone tag on the bridge):
    - **Commit A (compiler support):** Written strictly in the language subset accepted by `step_{k-1}`, teaching `zedc` to compile the new feature. Building Commit A with `step_{k-1}` and verifying its hermetic `stage2 == stage3` fixpoint yields `step_k`.
    - **Commit B (compiler adoption / breaking removal):** Uses the new feature or removes deprecated legacy syntax/behavior inside `zed/selfhost/**` and `zed/backend/**`, compiled by `step_k`.
-3. **Zero-trust replay from genesis:** Walking every row in the ledger below from Step `0` (`rust-bootstrap-v0.1`) to Step `N` (`HEAD`) deterministically reproduces the exact modern `zedc` binary from audited source code alone, verifiable at any step via Wheeler Diverse Double-Compiling (Section 4.5).
+3. **Zero-trust replay from genesis:** Walking every row in the ledger below from Step `0` (retired Rust genesis) to Step `N` (`HEAD`) deterministically reproduces the exact modern `zedc` binary from audited source code alone, verifiable at any step via Wheeler Diverse Double-Compiling (Section 4.5).
 
-### 5.2 Complete Migration Ledger (`rust-bootstrap-v0.1` → Modern `zedc`)
+### 5.2 Complete Migration Ledger (Rust Genesis → Pure-Zed `zedc`)
 
-> **Status:** Pre-retirement staging. Upon executing the Rust retirement commit (`v0.0.1`), exact immutable Git commit SHAs and hermetic `stage2 == stage3` SHA-256 / BLAKE3-256 digests will be pinned in Steps `0` and `1`, and every subsequent breaking change will append a new row.
+> **Status:** Active pure-Zed self-hosted chain. The Rust bootstrap host (`crates/`, `Cargo.toml`) is retired from `main`, and every subsequent breaking change appends a new bridge row.
 
 | Step | Tag / Anchor | Parent Seed | Breaking / Migration Changes | Exact Rebuild Command | Hermetic Fixpoint (`stage2 == stage3`) |
 | --- | --- | --- | --- | --- | --- |
-| `0` | `rust-bootstrap-v0.1` *(archived at retirement)* | Rust host (`cargo --locked`) | Genesis Rust bootstrap host (`stage0`) compiling the initial pure-Zed self-hosting compiler (`stage1 -> stage2 == stage3`). | See **Section 4.2–4.5** (`cargo build --release --locked -p zedc` + hermetic `stage1 -> stage2 == stage3` + Wheeler DDC). | *Pinned at Rust retirement cut (pre-cut anchor `zed0-v0.1`: `e1d02d6d...`, `1,349,776 B`).* |
-| `1` | `v0.0.1` *(pure-Zed genesis)* | Step `0` (`stage3`) | Rust compiler (`crates/`, `Cargo.toml`, `Cargo.lock`) retired from `main`; canonical 2-space indentation (`CANON_INDENT_WIDTH = 2`, `<= 110` cols) & packed consecutive top-level imports; first-class bijective maps (`K <-> V`); single-`else` multi-arm failure syntax. | See **Section 1.2** (`env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./stage3 emit-obj ...` -> `zedc_v0.0.1` fixpoint). | *Pinned at `v0.0.1` tag release (`SHA256SUMS.txt` + `BLAKE3SUMS`).* |
+| `0` | Rust genesis *(archived at retirement)* | Rust host (`cargo --locked`) | Genesis Rust bootstrap host (`stage0`) compiling the initial pure-Zed self-hosting compiler (`stage1 -> stage2 == stage3`). | See **Section 4.2–4.5** (`cargo build --release --locked -p zedc` + hermetic `stage1 -> stage2 == stage3` + Wheeler DDC). | *Pinned at Rust retirement cut (pre-cut anchor: `e1d02d6d...`, `1,349,776 B`).* |
+| `1` | Pure-Zed genesis (`main`) | Step `0` (`stage3`) | Rust compiler (`crates/`, `Cargo.toml`, `Cargo.lock`) retired from `main`; pure-Zed self-hosted compiler + `rt_shim.c` runtime boundary; canonical formatting (`<= 110` cols); first-class bijective maps (`K <-> V`); single-`else` multi-arm failure syntax. | See **Section 1.2** (`env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./stage3 emit-obj ...` -> pure-Zed fixpoint). | *Verified on every release (`SHA256SUMS.txt` + `BLAKE3SUMS`).* |
 | `N` | `bootstrap-step-N` *(append on every future breaking change)* | Step `N-1` | Document exact breaking syntax/semantic/ABI/CLI delta, bridge commit SHA (Commit A) and adoption commit SHA (Commit B), and any updated CLI flags. | `env -i PATH=/nonexistent SOURCE_DATE_EPOCH=0 ./zedc_step_{N-1} emit-obj ...` (plus `stage2 == stage3` check). | *Exact `stage2.o == stage3.o` & binary SHA-256 / BLAKE3-256.* |
 
 ---

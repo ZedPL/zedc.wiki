@@ -84,30 +84,28 @@ The compiler automatically extracts and schedules parallelism across every level
 - **Zero-overhead serial collapse:** Every parallel region is gated by a calibrated work quantum (and compile-time `TargetSpec`). Below the work threshold — or whenever `--single-core`, `--no-threads`, or `wasm32-wasi` is targeted — parallel constructs collapse cleanly to L1-resident serial Single Instruction, Multiple Data (SIMD) loops with zero thread-pool spawn or atomic synchronization overhead.
 - **Beyond CPUs — GPUs, FPGAs, and future clusters:** The exact same pure dataflow semantics lower onto GPUs via NESL/Futhark segmented flattening (CUDA PTX, Vulkan/WebGPU SPIR-V), onto **FPGAs/HDL** (Hardware Description Language) via pure-Zed SystemVerilog/FIRRTL Synchronous Dataflow (SDF) FIFOs and systolic stencils, and onto planned distributed **`#cluster`** workers using Consistency As Logical Monotonicity (CALM) barrier placement at non-monotone operators.
 
-```zed
-// Ordinary pure Zed: zero threads, locks, or async coloring.
-// Independent tiles, associative `>< (+)` reductions, and scatter-by-key
-// buckets automatically parallelize across all available cores (or GPU/FPGA).
-parallel_word_stats(chunks: [[Utf8String]], min_len: int) -> { total: int, by_len: int ->? int } {
-    per_chunk = for chunk in chunks {
-        filtered = chunk.where(w -> w.len >= min_len);
+<pre><code><i>// Ordinary pure Zed: zero threads, locks, or async coloring.</i>
+<i>// Independent tiles, associative `&gt;&lt; (+)` reductions, and scatter-by-key</i>
+<i>// buckets automatically parallelize across all available cores (or GPU/FPGA).</i>
+parallel_word_stats(chunks: [[<b>Utf8String</b>]], min_len: <b>int</b>) -&gt; { total: <b>int</b>, by_len: <b>int</b> -&gt;? <b>int</b> } {
+    per_chunk = <b>for</b> chunk <b>in</b> chunks {
+        filtered = chunk.where(w -&gt; w.len &gt;= min_len);
         .count = filtered.len;
-        .hist = filtered.group(w -> w.len).map(g -> g.count);
+        .hist = filtered.group(w -&gt; w.len).map(g -&gt; g.count);
     };
-    // Associative exact integer addition lowers to an O(log n)-span parallel tree.
-    .total = per_chunk.map(c -> c.count) >< (+) else #empty -> @sentinel 0;
-    // Reducer pushes merge concurrently in any order because (+) is associative & commutative.
+    <i>// Associative exact integer addition lowers to an O(log n)-span parallel tree.</i>
+    .total = per_chunk.map(c -&gt; c.count) &gt;&lt; (+) <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0;
+    <i>// Reducer pushes merge concurrently in any order because (+) is associative &amp; commutative.</i>
     .by_len = {
-        hist: int ->? int with reducer((+));
-        for chunk in chunks {
-            for w in chunk where w.len >= min_len {
-                hist[w.len] <- 1;
+        hist: <b>int</b> -&gt;? <b>int</b> <b>with</b> <b>reducer</b>((+));
+        <b>for</b> chunk <b>in</b> chunks {
+            <b>for</b> w <b>in</b> chunk <b>where</b> w.len &gt;= min_len {
+                hist[w.len] &lt;- 1;
             }
         }
         hist
     };
-}
-```
+}</code></pre>
 
 ### Turns Recurrence Relations into Optimal DP Algorithms Automatically
 
@@ -126,60 +124,58 @@ Because $\mathbf{n} \cdot \mathbf{v} = 0$ while $\mathbf{n} \cdot \mathbf{d}_k \
 
 Zed even deploys the **matrix-chain parenthesization DP** inside its own compiler optimizer and vector/matrix/tensor libraries: because matrix multiplication is associative (unconditionally over exact rings and semirings, and under `@approx` on IEEE-754 floats), multiplying $A_{10\times 100} B_{100\times 5} C_{5\times 50}$ as $(AB)C$ costs $75{,}000$ scalar multiply-adds while $A(BC)$ costs only $7{,}500$ ($10\times$ fewer), and multiplying a chain of matrices by a column vector $A B C v$ automatically right-associates to $A(B(Cv))$ ($O(n^2)$ instead of $O(n^3)$). To keep compile-time and runtime planning strictly **linear $O(N)$** even on huge expressions, Zed runs the exact $O(n^3)$ DP over windows of up to **50 matrices** (`MAX_CHAIN_WINDOW = 50`) and breaks any longer sequence into contiguous runs of up to 50 whose resulting block shapes are then grouped recursively.
 
-```zed
-// 1. Recursive 1D linear recurrence -> O(log n) companion-matrix exponentiation (exact BigInt!).
-fib(n: int) -> int = if n <= 1 { n } else { fib(n - 1) + fib(n - 2) };
+<pre><code><i>// 1. Recursive 1D linear recurrence -&gt; O(log n) companion-matrix exponentiation (exact BigInt!).</i>
+fib(n: <b>int</b>) -&gt; <b>int</b> = <b>if</b> n &lt;= 1 { n } <b>else</b> { fib(n - 1) + fib(n - 2) };
 
-// 2. Recursive 2D DP (Levenshtein) -> tiled SIMD 2D affine wavefront in O(min(m, n)) frontier RAM.
-lev(i: int, j: int, a: [int], b: [int]) -> int =
-    if i <= 0 { j }
-    else if j <= 0 { i }
-    else {
-        ca = a[i - 1] else #outOfBounds -> @sentinel -1;
-        cb = b[j - 1] else #outOfBounds -> @sentinel -2;
-        if ca == cb { lev(i - 1, j - 1, a, b) } else {
+<i>// 2. Recursive 2D DP (Levenshtein) -&gt; tiled SIMD 2D affine wavefront in O(min(m, n)) frontier RAM.</i>
+lev(i: <b>int</b>, j: <b>int</b>, a: [<b>int</b>], b: [<b>int</b>]) -&gt; <b>int</b> =
+    <b>if</b> i &lt;= 0 { j }
+    <b>else</b> <b>if</b> j &lt;= 0 { i }
+    <b>else</b> {
+        ca = a[i - 1] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> -1;
+        cb = b[j - 1] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> -2;
+        <b>if</b> ca == cb { lev(i - 1, j - 1, a, b) } <b>else</b> {
             1 + min(min(lev(i - 1, j, a, b), lev(i, j - 1, a, b)), lev(i - 1, j - 1, a, b))
         }
     };
 
-// 3. Array-builder notation -> lowers through the EXACT same DP & frontier-compression engine!
-fib_builder(n: int[0..=16384]) -> int {
-    f[i in 2..=n] = f[i - 1] + f[i - 2] with f[0] = 0, f[1] = 1;
-    f[n] else #notFound -> @sentinel 0
+<i>// 3. Array-builder notation -&gt; lowers through the EXACT same DP &amp; frontier-compression engine!</i>
+fib_builder(n: <b>int</b>[0..=16384]) -&gt; <b>int</b> {
+    f[i <b>in</b> 2..=n] = f[i - 1] + f[i - 2] <b>with</b> f[0] = 0, f[1] = 1;
+    f[n] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0
 }
 
-// 4. 2D array-builder recurrence (weighted grid path) -> automatic rolling 1D row + SIMD diagonal.
-grid_best(w: [int; h, cols], h: int[1..], cols: int[1..]) -> int {
-    dp[i in 0..<h, j in 0..<cols] =
+<i>// 4. 2D array-builder recurrence (weighted grid path) -&gt; automatic rolling 1D row + SIMD diagonal.</i>
+grid_best(w: [<b>int</b>; h, cols], h: <b>int</b>[1..], cols: <b>int</b>[1..]) -&gt; <b>int</b> {
+    dp[i <b>in</b> 0..&lt;h, j <b>in</b> 0..&lt;cols] =
         w[i, j]
-            + if i == 0 && j == 0 { 0 }
-              else if i == 0 { dp[0, j - 1] else #notFound -> @sentinel 0 }
-              else if j == 0 { dp[i - 1, 0] else #notFound -> @sentinel 0 }
-              else {
-                  up = dp[i - 1, j] else #notFound -> @sentinel 0;
-                  left = dp[i, j - 1] else #notFound -> @sentinel 0;
+            + <b>if</b> i == 0 &amp;&amp; j == 0 { 0 }
+              <b>else</b> <b>if</b> i == 0 { dp[0, j - 1] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0 }
+              <b>else</b> <b>if</b> j == 0 { dp[i - 1, 0] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0 }
+              <b>else</b> {
+                  up = dp[i - 1, j] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0;
+                  left = dp[i, j - 1] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0;
                   max(up, left)
               };
-    dp[h - 1, cols - 1] else #notFound -> @sentinel 0
+    dp[h - 1, cols - 1] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0
 }
 
-// 5. Interval DP (Matrix-Chain Multiplication): dims d[0..=n] where matrix i has shape d[i] x d[i+1].
-//    Recurrence: m[i, i] = 0;  m[i, j] = min_{i <= k < j} (m[i, k] + m[k + 1, j] + d[i]*d[k + 1]*d[j + 1]).
-//    Compiles to an O(n^3) length-ordered upper-triangular DP; Zed's tensor/matrix libraries run this
-//    over windows of <= 50 matrices (breaking chains > 50 into runs of up to 50) for O(N) planning.
-matrix_chain_min_ops(d: [int; n + 1], n: int[1..=50]) -> int {
-    mc[i in 0..<n, j in i..<n] =
-        if i == j { 0 }
-        else {
-            (for k in i..<j {
-                left = mc[i, k] else #notFound -> @sentinel 0;
-                right = mc[k + 1, j] else #notFound -> @sentinel 0;
+<i>// 5. Interval DP (Matrix-Chain Multiplication): dims d[0..=n] where matrix i has shape d[i] x d[i+1].</i>
+<i>//    Recurrence: m[i, i] = 0;  m[i, j] = min_{i &lt;= k &lt; j} (m[i, k] + m[k + 1, j] + d[i]*d[k + 1]*d[j + 1]).</i>
+<i>//    Compiles to an O(n^3) length-ordered upper-triangular DP; Zed's tensor/matrix libraries run this</i>
+<i>//    over windows of &lt;= 50 matrices (breaking chains &gt; 50 into runs of up to 50) for O(N) planning.</i>
+matrix_chain_min_ops(d: [<b>int</b>; n + 1], n: <b>int</b>[1..=50]) -&gt; <b>int</b> {
+    mc[i <b>in</b> 0..&lt;n, j <b>in</b> i..&lt;n] =
+        <b>if</b> i == j { 0 }
+        <b>else</b> {
+            (<b>for</b> k <b>in</b> i..&lt;j {
+                left = mc[i, k] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0;
+                right = mc[k + 1, j] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0;
                 left + right + d[i] * d[k + 1] * d[j + 1]
-            }).min() else #empty -> @sentinel 0
+            }).min() <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0
         };
-    mc[0, n - 1] else #notFound -> @sentinel 0
-}
-```
+    mc[0, n - 1] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0
+}</code></pre>
 
 ### Extremely Memory Efficient
 
@@ -189,29 +185,27 @@ Modern DRAM fetches are hundreds of cycles slower than CPU registers. Because va
 - **Beyond-Perceus zero-aliasing & guaranteed Functional-In-Place (FIP) reuse:** Whenever a value must materialize, deterministic **Perceus** exact reference counting (`RC`) frees objects at exact last use (with zero cycle collector because the value graph is strictly acyclic) and mutates uniquely owned arrays (`.push`/`.set`), records (`with { ... }`), maps, and trees **in place at C speed**. Because aliasing is statically impossible, Zed goes beyond classical Perceus with Lean-verified zero-aliasing passes: **compile-time stack promotion** of non-escaping aggregates (`BeyondPerceusArenaEscapeStackPromoteSound`, `ZeroAliasSroaStackAggSound`), **guaranteed FIP allocation reuse** (`BeyondPerceusAliasFreeFipReuseSound`), **automatic borrow inference** (`ZeroAliasBorrowInferSound`, cutting `2K → 0` atomic read-modify-write / RMW operations across joins), **zero-refcount `Card == 1` header-free linear values**, residual-shell `DismantleTake`, `OutcomeDisjointRestitution` (avoiding speculative `Dup`s on fallible `.set` updates), whole-subgraph bump-arena mark-reset frames, cross-type size-class reuse, and zero-copy dominated slices (`BorrowedSlice { ptr, len }`).
 - **Compact unboxed representations:** Inline 112-bit register `SmallString`/`SmallBytes` (`0..=14 B` with `0` heap allocs), spare-value atom packing (`u8`), flat unboxed `FlatI64`/`FlatF64`, SIMD tag-window `FlatMap` (`87.5%` load, zero tombstones), and static `SharePlan` non-atomic local RC match or undercut C's `1.9–2.2 MiB` Resident Set Size (RSS) — and let the pure-Zed self-hosted compiler compile itself in `183 MB` peak RSS vs. `2.57 GB` for `rustc`/LLVM (`14×` less RAM).
 
-```zed
-// Cross-function fusion: `active_scores` and `zip_products` NEVER allocate intermediate
-// arrays in RAM — `sum_all` is hoisted directly into both loops in CPU registers (0 B heap).
-active_scores(xs: [int], cutoff: int) -> [int] =
-    xs.where(x -> x >= cutoff).map(x -> x * 2).orderedValues;
+<pre><code><i>// Cross-function fusion: `active_scores` and `zip_products` NEVER allocate intermediate</i>
+<i>// arrays in RAM — `sum_all` is hoisted directly into both loops in CPU registers (0 B heap).</i>
+active_scores(xs: [<b>int</b>], cutoff: <b>int</b>) -&gt; [<b>int</b>] =
+    xs.where(x -&gt; x &gt;= cutoff).map(x -&gt; x * 2).orderedValues;
 
-zip_products(xs: [int], ys: [int]) -> [int] =
-    for i in 0..<min(xs.len, ys.len) {
-        xi = xs[i] else #outOfBounds -> @sentinel 0;
-        yi = ys[i] else #outOfBounds -> @sentinel 0;
+zip_products(xs: [<b>int</b>], ys: [<b>int</b>]) -&gt; [<b>int</b>] =
+    <b>for</b> i <b>in</b> 0..&lt;min(xs.len, ys.len) {
+        xi = xs[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> 0;
+        yi = ys[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> 0;
         xi * yi
     };
 
-sum_all(ys: [int]) -> int = ys >< (+) else #empty -> @sentinel 0;
+sum_all(ys: [<b>int</b>]) -&gt; <b>int</b> = ys &gt;&lt; (+) <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0;
 
-fused_total(xs: [int], ys: [int]) -> int =
+fused_total(xs: [<b>int</b>], ys: [<b>int</b>]) -&gt; <b>int</b> =
     sum_all(active_scores(xs, 10)) + sum_all(zip_products(xs, ys));
 
-// Perceus RC == 1 in-place update: non-aliasing fallback preserves uniqueness (`rc == 1`)
-// so `.set` overwrites the backing buffer in O(1) with 0 array copies.
-set_in_place(xs: [int], idx: int, val: int) -> [int] =
-    xs.set(idx, val) else #outOfBounds -> [];
-```
+<i>// Perceus RC == 1 in-place update: non-aliasing fallback preserves uniqueness (`rc == 1`)</i>
+<i>// so `.set` overwrites the backing buffer in O(1) with 0 array copies.</i>
+set_in_place(xs: [<b>int</b>], idx: <b>int</b>, val: <b>int</b>) -&gt; [<b>int</b>] =
+    xs.set(idx, val) <b>else</b> <b>#outOfBounds</b> -&gt; [];</code></pre>
 
 ### Universal Partial Evaluation Replacing Macros, Constexpr, and #ifdef
 
@@ -227,28 +221,26 @@ Traditional languages maintain separate, mutually incompatible sub-languages for
 - **Any pure function runs at $\mathbf{S}_0$** under explicit deterministic resource caps (`StageLimits(W, M)`, defaulting to $10^8$ steps / `64 MiB`) — no restricted `const fn` subset. Polyvariant specialization deduplicates identical residual specializations by BLAKE3 content hash (`CanonicalSpecHash`) and applies Jones's "The Trick" to tabulate small finite domains into `.rodata` lookup tables.
 - **Cross-Platform Guard Tree-Shaking (`target_os()`, `target_isa()`, `TargetSpec`):** Every OS and ISA branch is parsed and type-checked on every host build (eliminating `#ifdef` / `#[cfg]` bit-rot forever), and $\mathbf{S}_0$ folding via `GuardSelect` + interprocedural tree-shaking **erases 100% of unselected OS/ISA branches, string literals, and runtime adapters to `0 B` per binary**. Targeting `--single-core`, `--no-threads`, `--freestanding`, or `wasm32-wasi` drops thread pools and atomic RC automatically without a separate `no_std` ecosystem.
 
-```zed
-// 1. Cross-platform S0 guard tree-shaking: all four OS/ISA arms type-check on every host,
-//    and S0 folding erases 100% of unselected branches, strings, and adapters to 0 B.
-page_size() -> int = match target_os() {
-    #macos -> if target_isa() == #aarch64 then 16384 else 4096,
-    #linux -> 4096,
-    #windows -> 4096,
-    #wasi -> 65536,
+<pre><code><i>// 1. Cross-platform S0 guard tree-shaking: all four OS/ISA arms type-check on every host,</i>
+<i>//    and S0 folding erases 100% of unselected branches, strings, and adapters to 0 B.</i>
+page_size() -&gt; <b>int</b> = <b>match</b> target_os() {
+    <b>#macos</b> -&gt; <b>if</b> target_isa() == <b>#aarch64</b> <b>then</b> 16384 <b>else</b> 4096,
+    <b>#linux</b> -&gt; 4096,
+    <b>#windows</b> -&gt; 4096,
+    <b>#wasi</b> -&gt; 65536,
 };
 
-// 2. Unified static/dynamic checking via Domain PE:
-//    `int[1..]` erases `#divByZero` at S0; unrefined `int` keeps it explicit.
-safe_ratio(a: int, b: int) -> int = a div b else #divByZero -> @sentinel 0;
-fast_ratio(a: int, b: int[1..]) -> int = a div b;   // 0 runtime checks emitted
+<i>// 2. Unified static/dynamic checking via Domain PE:</i>
+<i>//    `int[1..]` erases `#divByZero` at S0; unrefined `int` keeps it explicit.</i>
+safe_ratio(a: <b>int</b>, b: <b>int</b>) -&gt; <b>int</b> = a <b>div</b> b <b>else</b> <b>#divByZero</b> -&gt; <b><i>@sentinel</i></b> 0;
+fast_ratio(a: <b>int</b>, b: <b>int</b>[1..]) -&gt; <b>int</b> = a <b>div</b> b;   <i>// 0 runtime checks emitted</i>
 
-// 3. Explicit Stage-0 specialization with deterministic resource budgets (`compile`).
-horner2(a: int, b: int, c: int, x: int) -> int = (a * x + b) * x + c;
-poly_eval(x: int) -> int {
+<i>// 3. Explicit Stage-0 specialization with deterministic resource budgets (`compile`).</i>
+horner2(a: <b>int</b>, b: <b>int</b>, c: <b>int</b>, x: <b>int</b>) -&gt; <b>int</b> = (a * x + b) * x + c;
+poly_eval(x: <b>int</b>) -&gt; <b>int</b> {
     specialized = compile(horner2, 2, -3, 5, workLimit: 100000, memLimit: 1048576);
     specialized(x)
-}
-```
+}</code></pre>
 
 ### Beats gcc -O3 Without Unsafe or -ffast-math
 
@@ -262,23 +254,21 @@ Because zero aliasing gives the optimizer complete visibility into value lifetim
 | **4. Hardware Throughput** | Saturate vector lanes, cores & GPUs | Direct AVX2+FMA `vfmadd213sd` / ARM64 NEON `fmadd`, 32-byte hot-loop alignment, Explicit Vector Length (EVL) predicated tails, Pettis–Hansen Profile-Guided Optimization (PGO) layout, Rideau–Leroy `regalloc_verify`, Z3-verified `MOp` peepholes, `HeartbeatScheduler` |
 | **5. Mechanical Enforcement** | Catch every regression automatically | `@cost(O(...))` contracts, `OptFallback` ledger (`zedc opt-audit`), Core-0 PMU `1× → 8×` scaling gates (`zed_benchkit`), Quartz profiler (`zedc profile`) |
 
-```zed
-// Nested loop: `nested_licm` proves the inner exact-integer sum independent of `i` and hoists
-// it out (collapsing O(N^2) -> O(N)); `iv_mod_sr` replaces `j mod u` with a branchless
-// wraparound counter (zero hardware `idiv`), unlocking native SIMD vectorization.
-nested_mod_sum(n: int[1..=10000], u: int[1..], r: int[0..<10000]) -> int {
-    a = for i in 0..<n {
-        inner = loop j {
-            initial acc = 0;
-            while j < n;
-            acc' = acc + (j mod u);
+<pre><code><i>// Nested loop: `nested_licm` proves the inner exact-integer sum independent of `i` and hoists</i>
+<i>// it out (collapsing O(N^2) -&gt; O(N)); `iv_mod_sr` replaces `j mod u` with a branchless</i>
+<i>// wraparound counter (zero hardware `idiv`), unlocking native SIMD vectorization.</i>
+nested_mod_sum(n: <b>int</b>[1..=10000], u: <b>int</b>[1..], r: <b>int</b>[0..&lt;10000]) -&gt; <b>int</b> {
+    a = <b>for</b> i <b>in</b> 0..&lt;n {
+        inner = <b>loop</b> j {
+            <b>initial</b> acc = 0;
+            <b>while</b> j &lt; n;
+            acc' = acc + (j <b>mod</b> u);
             acc'
         };
         inner + r
     };
-    a[r] else #outOfBounds -> @sentinel 0
-}
-```
+    a[r] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> 0
+}</code></pre>
 
 ### Zero-Copy Layout and Swizzle Transformations
 
@@ -288,20 +278,18 @@ In most systems languages, switching between row-major and column-major matrices
 - **Scatter–gather kernel unification:** Writing a histogram as a scatter (`words.group(w -> w.len).count`) or a gather (`for n in 0..=maxLen { words.where(w -> w.len == n).count }`) lowers to the **exact same kernel normal form**, letting the planner pick the parallelizable scatter implementation automatically.
 - **CuTe-style hierarchical layouts, GF(2) XOR swizzles, & sparse formats:** `layout(...)` and `swizzle(...)` combinators (`coalesce`, `compose`, `zippedDivide`, `tile`, `distribute`, Morton Z-order GF(2) bit-interleaving, Hilbert curves, and TACO-style sparse `#csr`/`#csc`/`#coo` physical hints) pack cache tiles and conflict-free GPU shared-memory banks without polluting domain logic.
 
-```zed
-// 1. Zero-copy NHWC -> NCHW tensor transpose (0 B copied; logical equality preserved).
-to_nchw(img: [f32; n: _, h: 224, w: 224, c: 3]) -> [f32; n: _, c: 3, h: 224, w: 224] =
-    img as (n -> h -> w -> c -> x) into (n -> c -> h -> w -> x);
+<pre><code><i>// 1. Zero-copy NHWC -&gt; NCHW tensor transpose (0 B copied; logical equality preserved).</i>
+to_nchw(img: [<b>f32</b>; n: _, h: 224, w: 224, c: 3]) -&gt; [<b>f32</b>; n: _, c: 3, h: 224, w: 224] =
+    img <b>as</b> (n -&gt; h -&gt; w -&gt; c -&gt; x) <b>into</b> (n -&gt; c -&gt; h -&gt; w -&gt; x);
 
-// 2. Bank-conflict-free tiled matrix layout hint (never changes semantics or `==`).
-type TiledMat(m: int[1..], n: int[1..]) =
-    [f32; r: m, c: n] with layout(tile(32, 32), swizzle(3, 0, 3));
+<i>// 2. Bank-conflict-free tiled matrix layout hint (never changes semantics or `==`).</i>
+<b>type</b> TiledMat(m: <b>int</b>[1..], n: <b>int</b>[1..]) =
+    [<b>f32</b>; r: m, c: n] <b>with</b> <b>layout</b>(tile(32, 32), <b>swizzle</b>(3, 0, 3));
 
-// 3. Scatter vs. gather histograms lower to the exact same kernel normal form.
-hist_scatter(words: [Utf8String]) -> int -> int = words.group(w -> w.len).count;
-hist_gather(words: [Utf8String], max_len: int[0..]) -> [int] =
-    for n in 0..=max_len { words.where(w -> w.len == n).count };
-```
+<i>// 3. Scatter vs. gather histograms lower to the exact same kernel normal form.</i>
+hist_scatter(words: [<b>Utf8String</b>]) -&gt; <b>int</b> -&gt; <b>int</b> = words.group(w -&gt; w.len).count;
+hist_gather(words: [<b>Utf8String</b>], max_len: <b>int</b>[0..]) -&gt; [<b>int</b>] =
+    <b>for</b> n <b>in</b> 0..=max_len { words.where(w -&gt; w.len == n).count };</code></pre>
 
 ### Statically Checked Big-O Complexity Contracts and PMU Scaling Gates
 
@@ -311,35 +299,33 @@ Performance bugs rarely announce themselves in unit tests on 10-element inputs; 
 - **Zero-silent-degradation `OptFallback` ledger (`zedc opt-audit`):** Whenever the optimizer declines a fusion, downgrades a `Unique` in-place mutation to a dynamic `RC` branch, or skips SROA/SIMD vectorization, it records a typed `FallbackLoss` entry (11 classes) visible via `zedc opt-audit` and IDE inlays (without making unannotated optimization remarks break compilation, while opt-in `@inPlace` contracts let critical loops fail closed if an escaping alias would force a copy).
 - **Hardware-PMU `1× → 8×` scaling gates (`zed_benchkit`):** Benchmarks run pinned on Core 0 reading real CPU `RetiredInstructions` alongside an exact `CountingAllocator` (`BytesExpectation::ExpectZero` or `MustAllocate`), asserting `1× → 8×` instruction and heap ratios (`<= 9.0×` preferred / `< 10.5×` hard cap for $O(n)$, `<= 1.5×` for $O(1)$, `<= 2.0×` for $O(\log n)$) with mandatory negative controls proving every gate can fail.
 
-```zed
-@cost(#required);
+<pre><code><b><i>@cost</i></b>(<b>#required</b>);
 
-// Statically verified O(xs::len) upper bound + Hoare loop invariant.
-@cost(O(xs::len))
-sum_positive(xs: [int[0..]]) -> int[0..] {
-    run = loop i {
-        initial .acc = 0;
-        while i < xs.len;
-        @invariant(acc >= 0);
-        v = xs[i] else #outOfBounds -> @sentinel 0;
+<i>// Statically verified O(xs::len) upper bound + Hoare loop invariant.</i>
+<b><i>@cost</i></b>(O(xs::len))
+sum_positive(xs: [<b>int</b>[0..]]) -&gt; <b>int</b>[0..] {
+    run = <b>loop</b> i {
+        <b>initial</b> .acc = 0;
+        <b>while</b> i &lt; xs.len;
+        <b><i>@invariant</i></b>(acc &gt;= 0);
+        v = xs[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> 0;
         .acc' = acc + v;
     };
     run.acc'
 }
 
-// Opt-in `@inPlace` contract: fails compilation with exact alias witness if any update
-// cannot lower to zero-copy in-place reuse (`rc == 1`).
-@inPlace
-@cost(O(xs::len))
-scale_in_place(xs: [int], factor: int) -> [int] =
-    loop i {
-        initial cur = xs;
-        while i < cur.len;
-        v = cur[i] else #outOfBounds -> @sentinel 0;
-        cur' = cur.set(i, v * factor) else #outOfBounds -> cur;
+<i>// Opt-in `@inPlace` contract: fails compilation with exact alias witness if any update</i>
+<i>// cannot lower to zero-copy in-place reuse (`rc == 1`).</i>
+<b><i>@inPlace</i></b>
+<b><i>@cost</i></b>(O(xs::len))
+scale_in_place(xs: [<b>int</b>], factor: <b>int</b>) -&gt; [<b>int</b>] =
+    <b>loop</b> i {
+        <b>initial</b> cur = xs;
+        <b>while</b> i &lt; cur.len;
+        v = cur[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> 0;
+        cur' = cur.set(i, v * factor) <b>else</b> <b>#outOfBounds</b> -&gt; cur;
         cur'
-    };
-```
+    };</code></pre>
 
 ### Guaranteed Memory Safety
 
@@ -351,27 +337,25 @@ The key theorem is **construction-rank acyclicity**: because every binding is wr
 - **Machine-checked Lean 4.36 soundness models & runtime verification:** Mathematical models and soundness theorems for Zed's proof kernel, typed IR representation (`TypedIrSoundness.lean`), linear Perceus ownership rules (`PerceusVerifierSound.lean`), optimizer rewrites (`OptBlitzSound.lean`), and Beyond-Perceus zero-aliasing passes (`BeyondPerceusSound.lean`, `BeyondPerceusAliasFreeFipReuseSound.lean`, `ZeroAliasBorrowInferSound.lean`) are formally verified across **`454` standalone zero-trust Lean 4.36 proof modules** (plus `137` core `ZedVerify` modules) checked inside a read-only `bwrap` sandbox with `lean --trust=0 -DwarningAsError=true`, independent `leanchecker` replay, and an external `.olean` axiom auditor — paired in production builds with machine-checked `ir_validate`/`mop_verify` validation, 4-way differential parity, and an opt-in strict runtime (`ZED_RT_STRICT=1`) with allocation magic cookies and a poisoned use-after-free (UAF) quarantine ring.
 - **Cyclic data without reference cycles:** Algorithms requiring cycles — such as Union-Find with path compression or directed graphs with strongly connected components — live cleanly inside generational index arenas (`libzed`'s `UniqueArena`, `DisjointSet`, and iterative `tarjan_scc`), mutating in place at $O(\alpha(n))$ under `rc == 1` with automatic ABA protection (`#staleId`) and zero reference cycles.
 
-```zed
-// Pure immutable binary-tree rebuild: Perceus reuses nodes in place whenever `rc == 1`,
-// drops unused branches deterministically in O(1) call-stack space, and needs zero lifetimes.
-type IntTree = #leaf | #node(IntTree, int, IntTree);
+<pre><code><i>// Pure immutable binary-tree rebuild: Perceus reuses nodes in place whenever `rc == 1`,</i>
+<i>// drops unused branches deterministically in O(1) call-stack space, and needs zero lifetimes.</i>
+<b>type</b> IntTree = <b>#leaf</b> | <b>#node</b>(IntTree, <b>int</b>, IntTree);
 
-tree_insert(t: IntTree, x: int) -> IntTree = match t {
-    #leaf -> #node(#leaf, x, #leaf),
-    #node(l, v, r) ->
-        if x < v { #node(tree_insert(l, x), v, r) }
-        else if x > v { #node(l, v, tree_insert(r, x)) }
-        else { #node(l, v, r) },
+tree_insert(t: IntTree, x: <b>int</b>) -&gt; IntTree = <b>match</b> t {
+    <b>#leaf</b> -&gt; <b>#node</b>(<b>#leaf</b>, x, <b>#leaf</b>),
+    <b>#node</b>(l, v, r) -&gt;
+        <b>if</b> x &lt; v { <b>#node</b>(tree_insert(l, x), v, r) }
+        <b>else</b> <b>if</b> x &gt; v { <b>#node</b>(l, v, tree_insert(r, x)) }
+        <b>else</b> { <b>#node</b>(l, v, r) },
 };
 
-// Cyclic graphs & union-find run in-place over generational IDs (zero GC, zero pointer cycles).
-dsu_link_demo() -> int | #outOfBounds {
+<i>// Cyclic graphs &amp; union-find run in-place over generational IDs (zero GC, zero pointer cycles).</i>
+dsu_link_demo() -&gt; <b>int</b> | <b>#outOfBounds</b> {
     d0 = dsu_new(4);
     (d1, _) = dsu_union(d0, 0, 1);
     (d2, _) = dsu_union(d1, 1, 2);
-    dsu_component_count(d2)   // 2 components: {0, 1, 2} and {3}; g_s1_live_objects == 0
-}
-```
+    dsu_component_count(d2)   <i>// 2 components: {0, 1, 2} and {3}; g_s1_live_objects == 0</i>
+}</code></pre>
 
 ### Crash-Isolated C FFI
 
@@ -381,19 +365,17 @@ In most memory-safe languages, calling a single C library punches a hole through
 - **Binary `.init_array` static-constructor bans:** Before linking or loading foreign objects, `zedc` audits ELF/Mach-O/PE constructor tables to reject hidden C/C++ global static constructors that could run ambient code before capability checks execute.
 - **Explicit FFI ownership facets:** Foreign signatures declare exact pointer ownership (`consumes`, `release`, `keeps`, `held`, `dropsHeld`) so the static checker verifies every borrowed or transferred handle without leaks or double-frees, and `zedc build --strict` forbids non-isolated foreign libraries in hardened builds.
 
-```zed
-// Untrusted C image decoder isolated inside a Landlock/seccomp child worker.
-// If `libuntrusted_img` segfaults, corrupts its heap, or OOMs, ONLY the child worker dies;
-// the caller recovers cleanly via the unignorable `#lost` failure atom.
-@foreign(lib: "untrusted_img", symbol: "decode_rgba", isolate: true)
-c_decode_rgba(raw: Bytes) -> Bytes | #badHeader | #lost;
+<pre><code><i>// Untrusted C image decoder isolated inside a Landlock/seccomp child worker.</i>
+<i>// If `libuntrusted_img` segfaults, corrupts its heap, or OOMs, ONLY the child worker dies;</i>
+<i>// the caller recovers cleanly via the unignorable `#lost` failure atom.</i>
+<b><i>@foreign</i></b>(lib: "untrusted_img", symbol: "decode_rgba", isolate: <b>true</b>)
+c_decode_rgba(raw: <b>Bytes</b>) -&gt; <b>Bytes</b> | <b>#badHeader</b> | <b>#lost</b>;
 
-decode_thumbnail(raw: Bytes, placeholder: Bytes) -> Bytes =
-    c_decode_rgba(raw) else {
-        #badHeader -> placeholder,
-        #lost -> placeholder,    // child worker crashed/OOMed; parent process unaffected!
-    };
-```
+decode_thumbnail(raw: <b>Bytes</b>, placeholder: <b>Bytes</b>) -&gt; <b>Bytes</b> =
+    c_decode_rgba(raw) <b>else</b> {
+        <b>#badHeader</b> -&gt; placeholder,
+        <b>#lost</b> -&gt; placeholder,    <i>// child worker crashed/OOMed; parent process unaffected!</i>
+    };</code></pre>
 
 ### Bit-Identical Determinism Across Core Counts
 
@@ -403,14 +385,12 @@ In conventional multithreaded languages, parallel reductions over floating-point
 - **Boundary-only NaN canonicalization & `<= 0.5 ULP` elementary math:** Inner arithmetic loops run completely branch-free while canonicalizing any NaN bit pattern to `0x7ff8_0000_0000_0000` at all 11 observation and boxing boundaries (soundness model verified in Lean 4 `ZedVerify.F64NanCanonSinkSound`, with `--debug-nan-origin` tracing). Elementary functions (`sin`, `cos`, `exp`, `log`, `pow`) guarantee `<= 0.5` Unit in the Last Place (ULP) exact rounding (`elem_cr`) across every CPU, OS, and GPU.
 - **Byte-identical parallel builds:** Compilation itself obeys the same rule: `zedc build -j 1` and `zedc build -j 32` emit executables with the exact same SHA-256 digest.
 
-```zed
-// Exact `int` folds reassociate freely; IEEE-754 `f64` folds reduce along a canonical
-// balanced tree whose bit pattern is 100% identical on 1 core, 16 cores, Wasm, and GPU.
-deterministic_metrics(xs: [f64], counts: [int]) -> { sum_f: f64, sum_i: int } {
-    .sum_f = xs >< (+) else #empty -> @sentinel 0.0;
-    .sum_i = counts >< (+) else #empty -> @sentinel 0;
-}
-```
+<pre><code><i>// Exact `int` folds reassociate freely; IEEE-754 `f64` folds reduce along a canonical</i>
+<i>// balanced tree whose bit pattern is 100% identical on 1 core, 16 cores, Wasm, and GPU.</i>
+deterministic_metrics(xs: [<b>f64</b>], counts: [<b>int</b>]) -&gt; { sum_f: <b>f64</b>, sum_i: <b>int</b> } {
+    .sum_f = xs &gt;&lt; (+) <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0.0;
+    .sum_i = counts &gt;&lt; (+) <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0;
+}</code></pre>
 
 ### Coordination-Free CALM Fixpoints, LVars, and Wave-Stamped Streams
 
@@ -420,31 +400,29 @@ Distributed and concurrent systems spend most of their latency waiting on consen
 - **Commutative reducer pushes (`<-`) & LVar threshold reads:** Collections annotated `with reducer(op)` where `op` is proved associative and commutative (and idempotent for semilattices) accept concurrent unordered `m[k] <- v` pushes without locks. **LVar threshold reads** allow consumers to observe partial lattice states deterministically the moment a monotone threshold is crossed (`CodexL4LVarThresholdWitnessDetSound`), surfacing `#notYetFinal` when a non-monotone final read is attempted before convergence — while cross-node partitions surface cleanly as unignorable **`#lost`** failure atoms.
 - **Unbounded `Stream(T)` with hierarchical wave stamps (`WaveStamp = (a, c1, ..., ck)`):** Streams are immutable, demand-driven append-only sequences tagged with hierarchical wave stamps that carry two complementary orders: the **product partial order ($\le_p$)** lets incomparable waves execute concurrently and overtake one another inside pure regions, while the **lexicographic total order ($\le_{	ext{lex}}$)** guarantees bit-identical canonical output order on `#keypath` ports (`m.stdout`, logs, ordered streams). *(Planned architecture in `design/03-07`: first-class `EventLoop` / `LoopGroup` multiplexed I/O reactors over `io_uring`/`epoll`/`kqueue`/`IOCP` with compile-time `WaitMode` verification, `KeepAlivePolicy` idempotency checks, and high/low water-mark backpressure.)*
 
-```zed
-// Monotone CALM `fix` cone: graph reachability grows strictly along Set union,
-// so edges and reducer pushes (`<-`) converge asynchronously with ZERO coordination barriers.
-@monotone
-step_reach(edges: int -> Set(int), seen: Set(int)) -> Set(int) {
-    frontier = for u in seen {
-        edges[u] else #notFound -> @sentinel Set.empty()
+<pre><code><i>// Monotone CALM `fix` cone: graph reachability grows strictly along Set union,</i>
+<i>// so edges and reducer pushes (`&lt;-`) converge asynchronously with ZERO coordination barriers.</i>
+<b><i>@monotone</i></b>
+step_reach(edges: <b>int</b> -&gt; <b>Set</b>(<b>int</b>), seen: <b>Set</b>(<b>int</b>)) -&gt; <b>Set</b>(<b>int</b>) {
+    frontier = <b>for</b> u <b>in</b> seen {
+        edges[u] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> <b>Set</b>.empty()
     };
-    frontier >< (Set.union) else #empty -> @sentinel seen
+    frontier &gt;&lt; (<b>Set</b>.union) <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> seen
 }
 
-reachable_from(edges: int -> Set(int), start: int) -> Set(int) =
-    fix seen = Set.singleton(start) {
+reachable_from(edges: <b>int</b> -&gt; <b>Set</b>(<b>int</b>), start: <b>int</b>) -&gt; <b>Set</b>(<b>int</b>) =
+    fix seen = <b>Set</b>.singleton(start) {
         step_reach(edges, seen)
     };
 
-// Commutative-associative reducer pushes merge concurrently in any arrival order.
-tally_hits(events: [{ route: Utf8String, hits: int }]) -> Utf8String ->? int {
-    counts: Utf8String ->? int with reducer((+));
-    for ev in events {
-        counts[ev.route] <- ev.hits;
+<i>// Commutative-associative reducer pushes merge concurrently in any arrival order.</i>
+tally_hits(events: [{ route: <b>Utf8String</b>, hits: <b>int</b> }]) -&gt; <b>Utf8String</b> -&gt;? <b>int</b> {
+    counts: <b>Utf8String</b> -&gt;? <b>int</b> <b>with</b> <b>reducer</b>((+));
+    <b>for</b> ev <b>in</b> events {
+        counts[ev.route] &lt;- ev.hits;
     }
     counts
-}
-```
+}</code></pre>
 
 ### Speculative Parallel Execution with Instant Cancellation
 
@@ -454,16 +432,14 @@ Zed provides **speculative parallel short-circuiting** as first-class pure synta
 - **Parallel short-circuit booleans (`&&&` and `|||`)**: `p(x) &&& q(x)` runs both predicates concurrently; the instant *either* side evaluates to `false`, the `HeartbeatScheduler` cancels the losing sibling immediately and cleans up its thread-local Perceus allocations deterministically (`0` leaks). Likewise, `p(x) ||| q(x)` cancels the loser the instant either side returns `true`. Below the calibrated work quantum, `&&&`/`|||` collapses to a zero-overhead serial fast path (`42.53×` speedup on tiny predicates).
 - **Cost-gated parallel quantifiers & searches:** Collection operations `.any`, `.all`, `.none`, `.find`, and `.first` over filtered streams speculate chunks across cores and cancel all higher-index chunks the moment an earlier witness resolves the result — while preserving **exact left-to-right deterministic witness selection** (if both index 3 and index 900 match `.find`, index 3 always wins).
 
-```zed
-// Runs both expensive validators concurrently and cancels the loser the instant either fails.
-passes_all_gates(tx: LedgerBatch) -> bool =
-    verify_merkle_proofs(tx) &&& verify_signatures(tx);
+<pre><code><i>// Runs both expensive validators concurrently and cancels the loser the instant either fails.</i>
+passes_all_gates(tx: LedgerBatch) -&gt; <b>bool</b> =
+    verify_merkle_proofs(tx) &amp;&amp;&amp; verify_signatures(tx);
 
-// Speculates across cores in chunks, cancels higher-index work immediately upon finding
-// the smallest prime >= n, and always returns the exact left-to-right first witness.
-first_prime_from(n: int[2..]) -> int | #notFound =
-    (for i in n.. { i }).where(is_prime).first else #none -> #notFound;
-```
+<i>// Speculates across cores in chunks, cancels higher-index work immediately upon finding</i>
+<i>// the smallest prime &gt;= n, and always returns the exact left-to-right first witness.</i>
+first_prime_from(n: <b>int</b>[2..]) -&gt; <b>int</b> | <b>#notFound</b> =
+    (<b>for</b> i <b>in</b> n.. { i }).where(is_prime).first <b>else</b> <b>#none</b> -&gt; <b>#notFound</b>;</code></pre>
 
 ### Built-In Spreadsheet-Style Incrementality
 
@@ -473,18 +449,16 @@ Annotating any derived query, view, or aggregation with **`@memoized`** compiles
 - **$O(|\Delta|)$ dirty-cone recomputation with retraction:** Input collections become Z-sets carrying integer weights (`+1` for insert, `-1` for delete). Editing one row pushes only the affected delta through joins, filters, groups, and aggregations — handling non-monotone operators cleanly via negative weights with zero hand-written invalidation logic.
 - **Early cutoff & `FusedPushPull` streaming:** Whenever an intermediate aggregate (such as a region subtotal or a module's exported type signature) produces the same value after an edit, downstream propagation terminates immediately (`20.9×` speedup on empty/unchanged deltas), and `FusedPushPull` fuses multi-stage DBSP operators to avoid materializing intermediate arrangements.
 
-```zed
-// Annotating a query `@memoized` compiles it into an incremental DBSP Z-set graph.
-// Updating a single sale or cost row recomputes ONLY the affected region's margin in O(|Δ|)
-// and cuts off downstream updates whenever a region's total does not change.
-@memoized
-region_margin(sales: [SaleRow], costs: [CostRow]) -> Utf8String -> int =
+<pre><code><i>// Annotating a query `@memoized` compiles it into an incremental DBSP Z-set graph.</i>
+<i>// Updating a single sale or cost row recomputes ONLY the affected region's margin in O(|Δ|)</i>
+<i>// and cuts off downstream updates whenever a region's total does not change.</i>
+<b><i>@memoized</i></b>
+region_margin(sales: [SaleRow], costs: [CostRow]) -&gt; <b>Utf8String</b> -&gt; <b>int</b> =
     sales
-        .join(costs, on: #sku)
-        .group(((s, c)) -> s.region)
-        .map(rows -> rows.map(((s, c)) -> s.revenue - c.unit_cost * s.qty) >< (+)
-            else #empty -> @sentinel 0);
-```
+        .join(costs, on: <b>#sku</b>)
+        .group(((s, c)) -&gt; s.region)
+        .map(rows -&gt; rows.map(((s, c)) -&gt; s.revenue - c.unit_cost * s.qty) &gt;&lt; (+)
+            <b>else</b> <b>#empty</b> -&gt; <b><i>@sentinel</i></b> 0);</code></pre>
 
 ### Deterministic Resource Cleanup Without Try/Finally
 
@@ -495,26 +469,24 @@ Zed unifies OS, database, GPU, and FFI resource lifetime under **`PerceusResourc
 - **Idempotent `close_once` latches & `onError` hooks:** Built-in `close_once` latches prevent double-close bugs structurally, and `onError` hooks automatically trigger rollback handlers when a failure atom bubbles out without disturbing sibling owners.
 - **Linear `mustConsume` protocol enforcement:** Attaching `with mustConsume(by: [commit, rollback])` statically forces every control-flow path (including early failure exits) to transition a transaction or file handle through one of the declared terminal operations — with zero lifetime annotations or borrow-checker sigils.
 
-```zed
-// Linear protocol facet: every path (including `#ioErr` early exits) MUST pass `tx`
-// through `commit` or `rollback`; forgetting either is a static compile error.
-type OpenTx = TxHandle with mustConsume(
+<pre><code><i>// Linear protocol facet: every path (including `#ioErr` early exits) MUST pass `tx`</i>
+<i>// through `commit` or `rollback`; forgetting either is a static compile error.</i>
+<b>type</b> OpenTx = TxHandle <b>with</b> <b>mustConsume</b>(
     by: [commit, rollback],
     else: "every transaction must be committed or rolled back",
 );
 
-transfer_funds(db: DbConn, from_id: int, to_id: int, cents: int[1..]) -> #ok | #dbErr {
+transfer_funds(db: DbConn, from_id: <b>int</b>, to_id: <b>int</b>, cents: <b>int</b>[1..]) -&gt; <b>#ok</b> | <b>#dbErr</b> {
     tx: OpenTx = db_begin(db);
     res = db_exec(tx, from_id, to_id, cents);
-    match res {
-        #ok -> commit(tx),
-        #dbErr -> {
+    <b>match</b> res {
+        <b>#ok</b> -&gt; commit(tx),
+        <b>#dbErr</b> -&gt; {
             _ = rollback(tx);
-            #dbErr
+            <b>#dbErr</b>
         },
     }
-}
-```
+}</code></pre>
 
 ### Zero-Cost Time-Travel Debugging and Deterministic Replay
 
@@ -523,23 +495,21 @@ Every generation loop in Zed is a formal state machine closely analogous to **TL
 - **Zero overhead when unread:** Retention-window analysis inspects how `::frames` is used downstream. If `::frames` is never read, retention collapses to **`0 B` overhead** and the loop updates its state in place in registers. If a program reads lookback depth `k` (such as `sim::frames[sim::len - 2]` for undo or `t - 1` / `t - 2` for a stencil), Zed allocates an exact `(k + 1)`-slot ring buffer — keeping only the history that actually has a reader.
 - **Deterministic port replay & live hot-swap:** External port interactions (`Files`, `Net`, `Clock`, `Process`) can be recorded as deterministic logs and replayed bit-for-bit offline to reproduce production bugs on the first try, and provenance-coned live function hot-swap (`Continue` / `Replay`) reconciles updated code against in-flight state without memory leaks.
 
-```zed
-// `sim::frames` exposes every generation's state as an immutable array.
-// Because only the previous frame (`sim::len - 2`) is read, retention analysis keeps
-// an exact 2-slot rolling window — and drops to 0 B if `::frames` is never read.
-apply_edits_with_undo(initial_doc: Doc, edits: [Edit]) -> { current: Doc, previous: Doc } {
-    sim = loop t with bound(edits.len) {
-        initial .doc = initial_doc;
-        while t < edits.len;
-        e = edits[t] else #outOfBounds -> @sentinel noop_edit();
+<pre><code><i>// `sim::frames` exposes every generation's state as an immutable array.</i>
+<i>// Because only the previous frame (`sim::len - 2`) is read, retention analysis keeps</i>
+<i>// an exact 2-slot rolling window — and drops to 0 B if `::frames` is never read.</i>
+apply_edits_with_undo(initial_doc: Doc, edits: [<b>Edit</b>]) -&gt; { current: Doc, previous: Doc } {
+    sim = <b>loop</b> t <b>with</b> <b>bound</b>(edits.len) {
+        <b>initial</b> .doc = initial_doc;
+        <b>while</b> t &lt; edits.len;
+        e = edits[t] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> noop_edit();
         .doc' = doc_patch(doc, e);
     };
     .current = sim.doc';
-    .previous = if sim::len >= 2 {
-        sim::frames[sim::len - 2].doc else #outOfBounds -> @sentinel initial_doc
-    } else { initial_doc };
-}
-```
+    .previous = <b>if</b> sim::len &gt;= 2 {
+        sim::frames[sim::len - 2].doc <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> initial_doc
+    } <b>else</b> { initial_doc };
+}</code></pre>
 
 ### Inverse-Futamura Live Runtime Evolution and Dynamic Code Splicing
 
@@ -553,26 +523,24 @@ In most languages, the Ahead-of-Time (AOT) compiler, interpreter, Just-in-Time (
 - **Capability-gated `W^X` splicing & pre-splice verification:** Dynamic evaluation and live patching never run ambiently — they require explicit **`EvalCap`** (pure evaluation) or **`LivePatchCap`** (live function-table splicing) capability tokens. Before any `ZirModule` executes or seals from writable to executable (`RW -> RX` `W^X`), the runtime runs `validate_module`, `rc_verify`, capability-grant containment (`grants(Z) <= grants(cap)`), and `TraceOrderCert` checks, rejecting tampered or unverified ZIR fail-closed via `#invalidZir` or `#capDenied`.
 - **Zero-leak live value reconciliation:** When a live function is replaced in a running process, provenance-coned stack overlap analysis reconciles in-flight values and Perceus reference counts cleanly (`Continue` or `Replay` heuristics) and drops the superseded code page once its final active frame exits.
 
-```zed
-// Capability-gated Inverse-Futamura evaluation & live W^X code splicing:
-// `EvalCap` licenses pure source/ZIR evaluation; `LivePatchCap` licenses verified hot-swap.
+<pre><code><i>// Capability-gated Inverse-Futamura evaluation &amp; live W^X code splicing:</i>
+<i>// `EvalCap` licenses pure source/ZIR evaluation; `LivePatchCap` licenses verified hot-swap.</i>
 eval_dynamic_rule(
     cap: EvalCap,
-    rule_src: Utf8String,
-    payload: int,
-) -> int | #syntaxError | #invalidZir | #capDenied {
+    rule_src: <b>Utf8String</b>,
+    payload: <b>int</b>,
+) -&gt; <b>int</b> | <b>#syntaxError</b> | <b>#invalidZir</b> | <b>#capDenied</b> {
     zir = compile_source_to_zir(cap, rule_src);
     interpret_zir(cap, zir, payload)
 }
 
 hot_swap_handler(
     patch_cap: LivePatchCap,
-    new_src: Utf8String,
-) -> #patched | #syntaxError | #invalidZir | #capDenied {
+    new_src: <b>Utf8String</b>,
+) -&gt; <b>#patched</b> | <b>#syntaxError</b> | <b>#invalidZir</b> | <b>#capDenied</b> {
     zir = compile_source_to_zir(patch_cap, new_src);
     live_replace_fn(patch_cap, "handle_request", zir)
-}
-```
+}</code></pre>
 
 ### Deterministic Polynomial Static Verification Backed by Lean 4
 
@@ -597,18 +565,16 @@ Propositions (`law`), `@invariant`, `@measure`, `@refines(by:)`, `S0`-erased `le
 
 **Zero-Trust Lean 4.36 Formal Soundness & Sealed Trusted Computing Base (TCB):** Zed's isolated pure-Zed `verify` package has zero dependency on `domains`, `check`, `opt`, `stage`, or `codegen`; it replays Farkas/Gomory–Chvátal `LinearCert`s, `BilinearCert`s, `FPTaylor` bounds, and LCF proofs in $O(|\text{cert}|)$ time, guarded by `kernel_gate`, cache-bypassing `proof_audit` (`zedc proof --audit --no-cache`), and three monotonic build tiers (`zedc build`, `--strict`, `--total`). Beneath it sits a **`454`-module standalone Lean 4.36 proof suite** (plus `137` core modules in `ZedVerify/`, locking `2,241` core SHA-256 baseline-hashed theorems and `32,218` total theorem/lemma declarations across the proof tree) checked by a hardened 3-stage anti-cheating pipeline (`scripts/check_lean_proofs.sh`): every proof compiles inside a read-only, network-isolated **`bwrap` (bubblewrap) sandbox** with `lean --trust=0 -DwarningAsError=true`, replays independently through **`leanchecker`** (catching `debug.skipKernelTC` bypasses), and passes a compiled **external `.olean` axiom auditor** (`Lean.collectAxioms`, SHA-256 verified before and after) guaranteeing zero `sorry`, zero custom axioms, and zero metaprogramming `run_elab` injections — paired with machine-checked `ir_validate`/`mop_verify` backend validation and 4-way differential parity.
 
-```zed
-// Proved automatically at Rung 2 via Stirling falling-factorial residue basis (0 SMT calls).
-law cube_mod_six(x: int) = (x * x * x - x) mod 6 == 0;
+<pre><code><i>// Proved automatically at Rung 2 via Stirling falling-factorial residue basis (0 SMT calls).</i>
+<b>law</b> cube_mod_six(x: <b>int</b>) = (x * x * x - x) <b>mod</b> 6 == 0;
 
-// Proved automatically at Rung 2 via bilinear premise products (`y * w + x < h * w`).
-law stride_in_bounds(y: int[0..], x: int[0..], h: int[1..], w: int[1..]) =
-    (y < h && x < w).implies(y * w + x < h * w);
+<i>// Proved automatically at Rung 2 via bilinear premise products (`y * w + x &lt; h * w`).</i>
+<b>law</b> stride_in_bounds(y: <b>int</b>[0..], x: <b>int</b>[0..], h: <b>int</b>[1..], w: <b>int</b>[1..]) =
+    (y &lt; h &amp;&amp; x &lt; w).implies(y * w + x &lt; h * w);
 
-// Compile-time constraint introspection (`::min`, `::max`, `::constraints`).
-width_bits(x: int[0..=255]) -> int =
-    if x::max <= 255 { 8 } else { 64 };
-```
+<i>// Compile-time constraint introspection (`::min`, `::max`, `::constraints`).</i>
+width_bits(x: <b>int</b>[0..=255]) -&gt; <b>int</b> =
+    <b>if</b> x::max &lt;= 255 { 8 } <b>else</b> { 64 };</code></pre>
 
 ### Explicit, Unignorable Failure Handling with Zero Null or Exceptions
 
@@ -618,27 +584,25 @@ Zed has **no `null`, no uncaught exceptions, and no silent `-1` error sentinels*
 - **Explicit `@sentinel` vs. domain-atom rewrites:** Translating one failure atom into a domain-specific atom (`else #notFound -> #userNotFound`) compiles with zero warnings. Substituting an in-domain fallback value (such as `-1` or `0`) requires explicit **`@sentinel`** (`else #outOfBounds -> @sentinel -1` or double-ended conditional forms); unannotated swallowers emit `W_SILENT_SENTINEL`.
 - **Zero-cost elimination when statically total:** When the static checker proves an index in bounds (e.g., `i < xs.len`, bounded `s.byte_at(i)`, constant-literal `s.char_at(i)`, or a key inside a constant map's covered domain), the failure atom disappears from the type completely and **zero runtime check is emitted**.
 
-```zed
-// Failure atoms bubble out of `divisors[slot]` and `120 div d` into the return union
-// until handled together in one single `else` clause.
-compute_rate(divisors: [int], slot: int) -> int | #outOfBounds | #divByZero {
+<pre><code><i>// Failure atoms bubble out of `divisors[slot]` and `120 div d` into the return union</i>
+<i>// until handled together in one single `else` clause.</i>
+compute_rate(divisors: [<b>int</b>], slot: <b>int</b>) -&gt; <b>int</b> | <b>#outOfBounds</b> | <b>#divByZero</b> {
     d = divisors[slot];
-    120 div d
+    120 <b>div</b> d
 }
 
-// Multi-arm single-`else` with explicit `@sentinel` markers for in-domain defaults.
-rate_or_code(divisors: [int], slot: int, stale: bool) -> int {
-    raw = if stale then #staleSlot else compute_rate(divisors, slot);
-    raw else #outOfBounds -> @sentinel -1, #divByZero -> @sentinel 0, _ -> @sentinel -2
+<i>// Multi-arm single-`else` with explicit `@sentinel` markers for in-domain defaults.</i>
+rate_or_code(divisors: [<b>int</b>], slot: <b>int</b>, stale: <b>bool</b>) -&gt; <b>int</b> {
+    raw = <b>if</b> stale <b>then</b> <b>#staleSlot</b> <b>else</b> compute_rate(divisors, slot);
+    raw <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> -1, <b>#divByZero</b> -&gt; <b><i>@sentinel</i></b> 0, _ -&gt; <b><i>@sentinel</i></b> -2
 }
 
-// Disjoint domain-atom rewrite needs zero annotation; double-ended conditional `@sentinel`.
-find_user(users: Utf8String ->? int, uid: Utf8String) -> int | #userNotFound =
-    users[uid] else #notFound -> #userNotFound;
+<i>// Disjoint domain-atom rewrite needs zero annotation; double-ended conditional `@sentinel`.</i>
+find_user(users: <b>Utf8String</b> -&gt;? <b>int</b>, uid: <b>Utf8String</b>) -&gt; <b>int</b> | <b>#userNotFound</b> =
+    users[uid] <b>else</b> <b>#notFound</b> -&gt; <b>#userNotFound</b>;
 
-clamped_at(xs: [int], i: int) -> int =
-    xs[i] else #outOfBounds -> if i < 0 then @sentinel -1 else @sentinel 999999;
-```
+clamped_at(xs: [<b>int</b>], i: <b>int</b>) -&gt; <b>int</b> =
+    xs[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b>if</b> i &lt; 0 <b>then</b> <b><i>@sentinel</i></b> -1 <b>else</b> <b><i>@sentinel</i></b> 999999;</code></pre>
 
 ### Set-Theoretic Types, One Unified Mapping Law, and Bijective Maps
 
@@ -658,24 +622,22 @@ S <: T \iff \text{is\_empty}(S \mathbin{\&} !T)
   Guarantee `L` specifies keys proved present (indexing `k <: L` is total with zero runtime check); permission `U` bounds allowed keys (`k` disjoint from `U` is a compile error; callable functions have open `U = _`, so any array or map passes directly wherever a function is expected). Multi-level maps support named-axis slicing `m[region: "west"]` and relational joins (`&&` inner, `||` outer, `&& ?` left, `&& !` anti-join).
 - **First-class $O(1)$ bijective maps (`K <-> V`, `m.inv`):** Static displays verify bijectivity exhaustively at compile time (`CheckedExhaustive`), runtime `<->?` construction rejects duplicate values fail-closed, both forward and reverse indices stay co-indexed synchronously on mutation, and **`m.inv` returns the inverse in $O(1)$**.
 
-```zed
-// Predicate refinement & coalesced IntervalSet membership (branchless bitmask lowering).
-type EvenByte = (b: int[0..=255] where b mod 2 == 0);
-type EscapeCp = int[0..<32, 92, 127..=159, 8234..=8238];
-needs_escape(cp: int) -> bool = cp is EscapeCp;
+<pre><code><i>// Predicate refinement &amp; coalesced IntervalSet membership (branchless bitmask lowering).</i>
+<b>type</b> EvenByte = (b: <b>int</b>[0..=255] <b>where</b> b <b>mod</b> 2 == 0);
+<b>type</b> EscapeCp = <b>int</b>[0..&lt;32, 92, 127..=159, 8234..=8238];
+needs_escape(cp: <b>int</b>) -&gt; <b>bool</b> = cp <b>is</b> EscapeCp;
 
-// Named atom union + first-class bijective map (`K <-> V`):
-// both directions are statically total (0 runtime `#notFound` checks!) and `.inv` is O(1).
-type JoinKind = #inner | #left | #right | #outer;
-JOIN_CODE: JoinKind <-> int[0..=3] = {
-    #inner <-> 0,
-    #left <-> 1,
-    #right <-> 2,
-    #outer <-> 3,
+<i>// Named atom union + first-class bijective map (`K &lt;-&gt; V`):</i>
+<i>// both directions are statically total (0 runtime `#notFound` checks!) and `.inv` is O(1).</i>
+<b>type</b> JoinKind = <b>#inner</b> | <b>#left</b> | <b>#right</b> | <b>#outer</b>;
+JOIN_CODE: JoinKind &lt;-&gt; <b>int</b>[0..=3] = {
+    <b>#inner</b> &lt;-&gt; 0,
+    <b>#left</b> &lt;-&gt; 1,
+    <b>#right</b> &lt;-&gt; 2,
+    <b>#outer</b> &lt;-&gt; 3,
 };
-encode_join(k: JoinKind) -> int[0..=3] = JOIN_CODE[k];
-decode_join(code: int[0..=3]) -> JoinKind = JOIN_CODE.inv[code];
-```
+encode_join(k: JoinKind) -&gt; <b>int</b>[0..=3] = JOIN_CODE[k];
+decode_join(code: <b>int</b>[0..=3]) -&gt; JoinKind = JOIN_CODE.inv[code];</code></pre>
 
 ### Three-Region Join Algebra, Weighted Relations, and Schema-Checked Stores
 
@@ -685,24 +647,22 @@ Relational queries, graph algorithms, and database access normally live in separ
 - **Weighted semiring relations & collection spreads (`...`, `...?`):** Because maps generalize cleanly to `K -> S` over any proved semiring `S` (boolean, exact `int`, tropical `(min, +)`, or probabilistic weights), relational joins, matrix-vector products, and graph shortest-path contractions share the same fusion and factoring optimizer, while literal spread operators (`...xs`, atom-aware `...?xs`) compose collections declaratively.
 - **Schema-checked stored collections (`with store(...)`):** Attaching `with store(postgres(...))`, `with store(file(path, format))`, or `with store(kv(endpoint))` pins a **compile-time schema artifact** (e.g., `sql("db/orders.sql")` — never querying a live database during compilation) and enforces **bidirectional subtyping**: reads require `StoreRow <: ProgramRow` (projecting only needed columns), writes require `ProgramRow <: StoreRequiredCols` (checking `NOT NULL` coverage and column widths statically), missing rows (`#notFound`) stay cleanly distinct from SQL `NULL` (`#none`), a **startup catalog fingerprint handshake** fails loudly on schema drift before the first query executes, and primed generation updates commit wave-atomically.
 
-```zed
-// 1. Three-region join algebra: inner join (`&&`), left join (`&& ?`), and anti-join (`&& !`)
-//    over typed maps, distinguishing missing keys (`#notFound`) from absent right values (`#none`).
+<pre><code><i>// 1. Three-region join algebra: inner join (`&amp;&amp;`), left join (`&amp;&amp; ?`), and anti-join (`&amp;&amp; !`)</i>
+<i>//    over typed maps, distinguishing missing keys (`#notFound`) from absent right values (`#none`).</i>
 reconcile_orders(
-    orders: int ->? { sku: Utf8String, cents: int },
-    shipped: int ->? { carrier: Utf8String },
-) -> { matched: int, pending: int } {
-    both = orders.innerJoin(shipped);       // (#drop, #keep, #drop)
-    unshipped = orders.leftAntiJoin(shipped); // (#keep, #drop, #drop)
+    orders: <b>int</b> -&gt;? { sku: <b>Utf8String</b>, cents: <b>int</b> },
+    shipped: <b>int</b> -&gt;? { carrier: <b>Utf8String</b> },
+) -&gt; { matched: <b>int</b>, pending: <b>int</b> } {
+    both = orders.innerJoin(shipped);       <i>// (#drop, #keep, #drop)</i>
+    unshipped = orders.leftAntiJoin(shipped); <i>// (#keep, #drop, #drop)</i>
     .matched = both::card;
     .pending = unshipped::card;
 }
 
-// 2. Schema-checked stored collection pinned to a compile-time SQL schema artifact:
-//    read/write column widths check statically and startup verifies live catalog drift.
-type OrderRow = { id: int, total_cents: int[0..], note: Utf8String | #none };
-type OrdersTable = int ->? OrderRow with store(postgres(schema: sql("db/orders.sql")));
-```
+<i>// 2. Schema-checked stored collection pinned to a compile-time SQL schema artifact:</i>
+<i>//    read/write column widths check statically and startup verifies live catalog drift.</i>
+<b>type</b> OrderRow = { id: <b>int</b>, total_cents: <b>int</b>[0..], note: <b>Utf8String</b> | <b>#none</b> };
+<b>type</b> OrdersTable = <b>int</b> -&gt;? OrderRow <b>with</b> store(postgres(schema: sql("db/orders.sql")));</code></pre>
 
 ### Clean Value-Oriented Syntax with DotAssign Blocks and Single-Origin Generations
 
@@ -713,21 +673,19 @@ Zed's surface syntax is designed so every line reads cleanly without mutable-var
 - **Single-origin loop generations (`acc` vs. `acc'`):** Inside any loop body, `acc` *always* names the value entering the current iteration, and `acc'` *always* names the next-generation value (scheduled automatically after `acc' = ...` computes). Ending a loop with `acc'` returns the final updated state, and `xs*.push(v)` is pure syntactic sugar for `xs' = xs.push(v)`.
 - **Idiomatic comprehensions & ergonomics:** Canonical `.where(pred)` filtering, `.whereMap(f)` (fusing filter + projection by skipping `#none`), `for x in xs where match { #ok(n) -> n }`, Uniform Function Call Syntax (UFCS, `x.f(a)`), canonical punning (`x:`), named & default arguments, partial currying via `...`, and infix calls via `~name~`.
 
-```zed
-// Form 2 DotAssign block: `raw` and `kept` stay block-local; `.count` and `.total`
-// form the returned structural record cleanly without boilerplate wrapper structs.
-summarize_ok(results: [#ok(int) | #err(Utf8String)]) -> { count: int, total: int } {
-    kept = for r in results where match { #ok(n) -> n };
+<pre><code><i>// Form 2 DotAssign block: `raw` and `kept` stay block-local; `.count` and `.total`</i>
+<i>// form the returned structural record cleanly without boilerplate wrapper structs.</i>
+summarize_ok(results: [<b>#ok</b>(<b>int</b>) | <b>#err</b>(<b>Utf8String</b>)]) -&gt; { count: <b>int</b>, total: <b>int</b> } {
+    kept = <b>for</b> r <b>in</b> results <b>where</b> <b>match</b> { <b>#ok</b>(n) -&gt; n };
     .count = kept.len;
-    .total = loop i {
-        initial sum = 0;
-        while i < kept.len;
-        v = kept[i] else #outOfBounds -> @sentinel 0;
+    .total = <b>loop</b> i {
+        <b>initial</b> sum = 0;
+        <b>while</b> i &lt; kept.len;
+        v = kept[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> 0;
         sum' = sum + v;
         sum'
     };
-}
-```
+}</code></pre>
 
 ### Unified Facets and Structural Algebraic Theories
 
@@ -737,29 +695,27 @@ Instead of bolting separate annotation processors, type-class coherence checkers
 - **Three power-bounded facet kinds:** `#semantic` (participates in typing/subtyping), `#evidence` (carries a `holds: (E, V) -> bool` predicate that must reach proof grade, e.g., `@associative`, `@monotone`), and `#hint` (optimization guidance like `layout(...)` that can *never* alter semantics or `==`).
 - **Structural algebraic theories without global coherence hazards:** An algebraic trait is an ordinary structural `interface` carrying machine-checked `law` members (`Semigroup`, `Monoid`, `CommRing`, `Field`, `OrderedMap`). Models are ordinary values passed explicitly — eliminating orphan-rule conflicts, allowing multiple monoids on `int` (`(+)` and `(*)`), statically rejecting unsound instances (such as `Field` over `f64`), and pinning caller proofs to the interface's BLAKE3 hash so swapping implementations reuses all proofs immediately.
 
-```zed
-// Structural algebraic theory carrying machine-checked laws.
-interface Monoid(T) {
+<pre><code><i>// Structural algebraic theory carrying machine-checked laws.</i>
+<b>interface</b> <b>Monoid</b>(T) {
     zero: T,
-    combine: (T, T) -> T,
-    law assoc(a: T, b: T, c: T) = combine(combine(a, b), c) == combine(a, combine(b, c)),
-    law left_id(a: T) = combine(zero, a) == a,
+    combine: (T, T) -&gt; T,
+    <b>law</b> assoc(a: T, b: T, c: T) = combine(combine(a, b), c) == combine(a, combine(b, c)),
+    <b>law</b> left_id(a: T) = combine(zero, a) == a,
 }
 
-// Explicit model values: both additive and multiplicative monoids over `int` coexist
-// cleanly with zero global type-class table or orphan-rule conflicts.
-INT_ADD: Monoid(int) = { zero: 0, combine: (a, b) -> a + b };
-INT_MUL: Monoid(int) = { zero: 1, combine: (a, b) -> a * b };
+<i>// Explicit model values: both additive and multiplicative monoids over `int` coexist</i>
+<i>// cleanly with zero global type-class table or orphan-rule conflicts.</i>
+INT_ADD: <b>Monoid</b>(<b>int</b>) = { zero: 0, combine: (a, b) -&gt; a + b };
+INT_MUL: <b>Monoid</b>(<b>int</b>) = { zero: 1, combine: (a, b) -&gt; a * b };
 
-fold_monoid(m: Monoid(int), xs: [int]) -> int =
-    loop i {
-        initial acc = m.zero;
-        while i < xs.len;
-        v = xs[i] else #outOfBounds -> @sentinel m.zero;
+fold_monoid(m: <b>Monoid</b>(<b>int</b>), xs: [<b>int</b>]) -&gt; <b>int</b> =
+    <b>loop</b> i {
+        <b>initial</b> acc = m.zero;
+        <b>while</b> i &lt; xs.len;
+        v = xs[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> m.zero;
         acc' = m.combine(acc, v);
         acc'
-    };
-```
+    };</code></pre>
 
 ### Compiler-Verified Constant-Time Cryptography
 
@@ -769,25 +725,23 @@ Timing side channels in cryptographic code routinely survive code review because
 - **Automatic constant-time lowering:** Secret `if` and `match` lower automatically to branchless `ctselect` / `cmov` / `csel` instructions; secret comparisons and lookups perform full scans; secret loops pad to public upper bounds; and secret-indexed table lookups or variable-time `div`/`mod` instructions are rejected statically with exact constant-time repair guidance.
 - **Machine-code GPR/XMM secret masks, hardware DIT, & zeroization on return:** Constant-time verification extends all the way down to machine code: a post-emit Instruction Set Architecture (ISA) verifier tracks **separate General-Purpose Register (GPR) and XMM vector register-class secret masks** (including dual-slot `movaps` spill taint and SysV/Win64 ABI boundaries — formally modeled in Lean 4.36 `X64L8SysVAbiSeparateGprXmmSecretSound`, `X64L9MovapsDualSlotSecretTaintSound`, `CryptoSafeSecretMemAddrSound`, and `X64CryptoSafeMultiBlockTaintSound`), refusing any non-Data Operand Independent Timing (DOIT) SIMD/FP op; AArch64 activates hardware Data-Independent Timing (`PSTATE.DIT`) and x86-64 probes Intel `DOIT`; and the function epilogue zeroes spill slots and scratch registers on return. Zed's pure-Zed standard library (`zed/lib/crypto/`) ships 22 cryptographic modules including ChaCha20-Poly1305, Ed25519, X25519, post-quantum ML-KEM NTT, and TLS 1.3 record framing built on these guarantees. *Planned, not implemented yet:* locked trampoline stacks and pages (`mlock`, `MADV_DONTDUMP`, `MADV_WIPEONFORK`).
 
-```zed
-// End-to-end verified constant-time X25519 conditional swap & MAC equality.
-// Zero secret-dependent branches or memory addresses survive optimization or codegen;
-// secret registers and stack slots are wiped automatically on return.
-@cryptosafe(#secret)
+<pre><code><i>// End-to-end verified constant-time X25519 conditional swap &amp; MAC equality.</i>
+<i>// Zero secret-dependent branches or memory addresses survive optimization or codegen;</i>
+<i>// secret registers and stack slots are wiped automatically on return.</i>
+<b><i>@cryptosafe</i></b>(<b>#secret</b>)
 ct_swap_word(
-    swap: int[0..=1] with taint(#secret),
-    a: int[0..=4294967295],
-    b: int[0..=4294967295],
-) -> (int, int) {
+    swap: <b>int</b>[0..=1] <b>with</b> <b>taint</b>(<b>#secret</b>),
+    a: <b>int</b>[0..=4294967295],
+    b: <b>int</b>[0..=4294967295],
+) -&gt; (<b>int</b>, <b>int</b>) {
     mask = 0 - swap;
     diff = bitAnd(bitXor(a, b), mask);
     (bitXor(a, diff), bitXor(b, diff))
 }
 
-@cryptosafe(#secret)
-ct_mac_equal(expected: Bytes with taint(#secret), actual: Bytes) -> bool =
-    expected == actual;
-```
+<b><i>@cryptosafe</i></b>(<b>#secret</b>)
+ct_mac_equal(expected: <b>Bytes</b> <b>with</b> <b>taint</b>(<b>#secret</b>), actual: <b>Bytes</b>) -&gt; <b>bool</b> =
+    expected == actual;</code></pre>
 
 ### End-to-End Taint Tracking, Capabilities, and Compile-Time Idempotency
 
@@ -797,24 +751,22 @@ Zed builds three production security and reliability guarantees directly into th
 - **Capability-based security (zero ambient OS authority):** No module can read a file, open a socket, spawn a process, or read the system clock by calling a global function. External authority flows strictly through explicit port values (`MainArgs`, `Files`, `Net`, `Clock`, `Process`) granted per module in `zed.manifest` and audited against the post-PE live call graph (`zedc ports`).
 - **Compile-time `@idempotentWrite` verification for safe retries:** External writes track genuine write idempotency (`1 == 2`, never confusing it with no-op `0 == 1`) across call graphs. Resilience combinators (`retry`, `repeat`, `hedge`) statically require `@idempotentWrite` — permitting automatic retries on transient failures (`#busy`, `#refused`, `#unreachable`, `#lost`, `#timeout`) while **statically rejecting** unsafe retries of non-idempotent writes like ledger debits or append-only logs (`E_EOP_NON_IDEMPOTENT_COMBINATOR`).
 
-```zed
-// Auditable sanitizer lowers `#untrusted` -> `#clean` (0 B runtime wrapper).
-@sanitizer
-sanitize_slug(raw: Utf8String with taint(#untrusted)) -> Utf8String with taint(#clean) =
-    if raw.len == 0 then "default" else raw.trim.lower;
+<pre><code><i>// Auditable sanitizer lowers `#untrusted` -&gt; `#clean` (0 B runtime wrapper).</i>
+<b><i>@sanitizer</i></b>
+sanitize_slug(raw: <b>Utf8String</b> <b>with</b> <b>taint</b>(<b>#untrusted</b>)) -&gt; <b>Utf8String</b> <b>with</b> <b>taint</b>(<b>#clean</b>) =
+    <b>if</b> raw.len == 0 <b>then</b> "default" <b>else</b> raw.trim.lower;
 
-// `@idempotentWrite` licenses safe automatic retry on transient network failures;
-// passing a non-idempotent `debit_account` write to `retry` is a static compile error.
-@idempotentWrite
-put_kv(store: KvPort, key: Utf8String with taint(#clean), val: Bytes) -> #ok | #timeout | #lost =
+<i>// `@idempotentWrite` licenses safe automatic retry on transient network failures;</i>
+<i>// passing a non-idempotent `debit_account` write to `retry` is a static compile error.</i>
+<b><i>@idempotentWrite</i></b>
+put_kv(store: KvPort, key: <b>Utf8String</b> <b>with</b> <b>taint</b>(<b>#clean</b>), val: <b>Bytes</b>) -&gt; <b>#ok</b> | <b>#timeout</b> | <b>#lost</b> =
     store.put(key, val);
 
-reliable_put(store: KvPort, raw_key: Utf8String with taint(#untrusted), val: Bytes) -> #ok | #lost {
+reliable_put(store: KvPort, raw_key: <b>Utf8String</b> <b>with</b> <b>taint</b>(<b>#untrusted</b>), val: <b>Bytes</b>) -&gt; <b>#ok</b> | <b>#lost</b> {
     clean_key = sanitize_slug(raw_key);
-    retry(attempts: 3, on: #transientOnly, () -> put_kv(store, clean_key, val))
-        else #timeout -> #lost
-}
-```
+    retry(attempts: 3, on: <b>#transientOnly</b>, () -&gt; put_kv(store, clean_key, val))
+        <b>else</b> <b>#timeout</b> -&gt; <b>#lost</b>
+}</code></pre>
 
 ### Nanosecond Monotonic Timers and Immutable Cryptographic Random
 
@@ -825,26 +777,24 @@ Timing and randomness are two of the most common sources of subtle non-determini
   - **`Random.from_seed(seed)`** runs a pure, splittable **Xoshiro256++** generator (`PortCaps = []`) — calling `.split()` produces independent child streams so parallel workers stay 100% bit-identical across core counts.
   - **`Random.system`** runs a **ChaCha20 cryptographically secure PRNG (CSPRNG)** seeded from OS entropy (`getrandom` / `CCRandomGenerateBytes` / `BCryptGenRandom` / WASI `random_get`) with continuous **NIST SP 800-90B** Repetition Count Test (RCT) and Adaptive Proportion Test (APT) entropy health monitoring, surfacing failures explicitly via `#insufficientEntropy`, `#entropyHealthFailed`, and `#nonCryptoRng` (statically preventing seeded PRNGs from ever being used where cryptographic randomness is required).
 
-```zed
-// 1. Deterministic, splittable pure PRNG (`PortCaps = []`) for reproducible parallel sims.
-roll_pair(seed: int) -> (int, int) {
+<pre><code><i>// 1. Deterministic, splittable pure PRNG (`PortCaps = []`) for reproducible parallel sims.</i>
+roll_pair(seed: <b>int</b>) -&gt; (<b>int</b>, <b>int</b>) {
     r0 = Random.from_seed(seed);
     (r1, left_rng) = r0.split();
-    (a, _) = left_rng.next_int_range(1, 7) else #invalidRange -> @sentinel (1, left_rng);
-    (b, _) = r1.next_int_range(1, 7) else #invalidRange -> @sentinel (1, r1);
+    (a, _) = left_rng.next_int_range(1, 7) <b>else</b> <b>#invalidRange</b> -&gt; <b><i>@sentinel</i></b> (1, left_rng);
+    (b, _) = r1.next_int_range(1, 7) <b>else</b> <b>#invalidRange</b> -&gt; <b><i>@sentinel</i></b> (1, r1);
     (a, b)
 }
 
-// 2. OS-native nanosecond monotonic timer + NIST SP 800-90B monitored ChaCha20 CSPRNG.
-timed_token(clk: Clock, csprng: Random) -> { elapsed_ns: int, token: Bytes }
-    | #insufficientEntropy | #entropyHealthFailed | #nonCryptoRng {
+<i>// 2. OS-native nanosecond monotonic timer + NIST SP 800-90B monitored ChaCha20 CSPRNG.</i>
+timed_token(clk: Clock, csprng: Random) -&gt; { elapsed_ns: <b>int</b>, token: <b>Bytes</b> }
+    | <b>#insufficientEntropy</b> | <b>#entropyHealthFailed</b> | <b>#nonCryptoRng</b> {
     t0 = clk.monotonic_ns();
     (key, _) = csprng.crypto_bytes(32);
     t1 = clk.monotonic_ns();
     .elapsed_ns = t1 - t0;
     .token = key;
-}
-```
+}</code></pre>
 
 ### Exact Unbounded Numbers, Strict IEEE-754 Floats, and 15 AI/GPU Formats
 
@@ -854,21 +804,19 @@ Zed separates **exact mathematics** from **bounded hardware floating point** cle
 - **Strict IEEE 754-2019 default & precision-contamination lattice:** Floating point defaults to strict bit-identical IEEE-754 (zero `-ffast-math`), with branch-free inner arithmetic, boundary-only NaN canonicalization (`0x7ff8_0000_0000_0000`), and `<= 0.5 ULP` correctly rounded elementary math (`elem_cr`). The precision lattice (`#exact < #ieee < #approx < #quantized`) tracks rounding provenance and warns against `==` or map keys over `inexact()` floats.
 - **Lexical `@approx` (`FPTaylor`-proved), 15 float formats, sub-byte ints, & Ozaki II:** Opt-in `@approx` unlocks `RSQRTPS`, Remez minimax polynomials, 256-entry SIMD LUTs, CORDIC, or `Fixed(intBits:, fracBits:)` only when Zed's isolated verifier proves the error bound via first-order Taylor sensitivity (`FPTaylor`). AI and HPC workloads get all **15 native float formats** (`f128`, `f64`, `f32`, `tf32`, `f16`, `bf16`, `f8e5m2`, `f8e5m2fnuz`, `f8e4m3`, `f8e4m3fn`, `f8e4m3fnuz`, `f6e3m2`, `f6e2m3`, `f4e2m1`, plus OCP MX v1.0 `e8m0` shared scales), sub-byte integers (`i1..=i128`, `u1..=u128`, balanced ternary `t1_58`), and hardware-verified **Ozaki II** `fp64` emulation (up to `83×` on NVIDIA Blackwell).
 
-```zed
-// Native 15-format AI/HPC struct: FP4 weights, OCP MX E8M0 shared scale, BF16 bias,
-// 4-bit unsigned mask, and balanced ternary `t1_58` — all checked & portable across CPU/GPU.
-struct QuantTile {
-    w_fp4: [f4e2m1; 32],
-    scale: e8m0,
-    bias: bf16,
+<pre><code><i>// Native 15-format AI/HPC struct: FP4 weights, OCP MX E8M0 shared scale, BF16 bias,</i>
+<i>// 4-bit unsigned mask, and balanced ternary `t1_58` — all checked &amp; portable across CPU/GPU.</i>
+<b>struct</b> QuantTile {
+    w_fp4: [<b>f4e2m1</b>; 32],
+    scale: <b>e8m0</b>,
+    bias: <b>bf16</b>,
     mask: u4,
-    tern: t1_58,
+    tern: <b>t1_58</b>,
 }
 
-// Exact rational conservation & unbounded integer math (zero silent overflow).
-split_invoice(total: rat, weights: [rat]) -> [rat] =
-    allocate(total, weights, places: 2);
-```
+<i>// Exact rational conservation &amp; unbounded integer math (zero silent overflow).</i>
+split_invoice(total: <b>rat</b>, weights: [<b>rat</b>]) -&gt; [<b>rat</b>] =
+    allocate(total, weights, places: 2);</code></pre>
 
 ### Zero-Cost Compile-Time Physical Units and Affine Temperatures
 
@@ -878,17 +826,15 @@ Dimensional bugs — mixing meters with feet, adding Celsius to Celsius, or conf
 - **Quantity kinds & affine point units:** Quantity kinds distinguish dimensionally identical physical concepts (`N m #torque` vs. `J`, `Gy` vs. `Sv`, `Bq` vs. `Hz`). Affine point units obey exact temperature algebra: subtracting two temperatures yields a temperature difference (`degC - degC -> K`), adding a difference shifts a point (`degC + K -> degC`), while nonsensical operations (`degC + degC`, `2.0 * degC`, or `degC > K`) are static compile errors.
 - **Exact cross-unit comparisons & shortest-form diagnostics:** Comparisons across differently scaled exact units (`7 with units("bit") < 1 with units("B")`) evaluate without lossy rounding, `log`/`exp` propagate logarithmic units cleanly, and diagnostics render canonical base units alongside their shortest human alias (`kg m^2/s^2 (J)`, `8388608 B (8 MiB)`).
 
-```zed
-// Affine temperature algebra (`degC` vs. `K`), quantity kinds, and exact bit/byte comparison —
-// 100% checked at compile time and erased to 0 B at runtime.
-thermal_check() -> { delta: f64 with units("K"), warmed: f64 with units("degC"), fits: bool } {
-    t_cold = 20.0 with units("degC");
-    t_warm = 25.0 with units("degC");
-    .delta = t_warm - t_cold;                           // 5.0 K (point - point = delta)
-    .warmed = t_cold + (5.0 with units("K"));           // 25.0 degC (point + delta = point)
-    .fits = (7 with units("bit")) < (1 with units("B")); // true (exact, no rounding!)
-}
-```
+<pre><code><i>// Affine temperature algebra (`degC` vs. `K`), quantity kinds, and exact bit/byte comparison —</i>
+<i>// 100% checked at compile time and erased to 0 B at runtime.</i>
+thermal_check() -&gt; { delta: <b>f64</b> <b>with</b> <b>units</b>("K"), warmed: <b>f64</b> <b>with</b> <b>units</b>("degC"), fits: <b>bool</b> } {
+    t_cold = 20.0 <b>with</b> <b>units</b>("degC");
+    t_warm = 25.0 <b>with</b> <b>units</b>("degC");
+    .delta = t_warm - t_cold;                           <i>// 5.0 K (point - point = delta)</i>
+    .warmed = t_cold + (5.0 <b>with</b> <b>units</b>("K"));           <i>// 25.0 degC (point + delta = point)</i>
+    .fits = (7 <b>with</b> <b>units</b>("bit")) &lt; (1 <b>with</b> <b>units</b>("B")); <i>// true (exact, no rounding!)</i>
+}</code></pre>
 
 ### First-Class Automatic Differentiation and Symbolic Calculus
 
@@ -898,26 +844,24 @@ In most languages, automatic differentiation (AD) requires rebuilding every mode
 - **Symbolic Computer Algebra System (CAS) & Boolean/SAT algebra:** Built-in `derivative` / `diff`, `simplify` (floats require explicit `laws: #reals`), `expand`, `collect`, self-certified `integral` (with Risch `#notElementary` / `#notInCarrier` diagnostics), and Boolean/bit-word `nnf`, `anf`, `dnf`, `cnf`, Espresso `minimize`, `sat`, `valid`, and `equivalent`.
 - **Automatic dimensional-unit propagation:** Physical units propagate functorially through every symbolic derivative, gradient, integral, JVP, VJP, and HVP — differentiating `m` with respect to `s` automatically yields `m s^-1`, and taking the gradient of `J` with respect to `(m, s)` automatically produces `(N, W)`!
 
-```zed
-// Symbolic differentiation with automatic SI unit propagation (`m` -> `m s^-1` -> `m s^-2`).
-pos(t: f64 with units("s")) -> f64 with units("m") =
-    0.5 * (9.81 with units("m s^-2")) * t * t;
+<pre><code><i>// Symbolic differentiation with automatic SI unit propagation (`m` -&gt; `m s^-1` -&gt; `m s^-2`).</i>
+pos(t: <b>f64</b> <b>with</b> <b>units</b>("s")) -&gt; <b>f64</b> <b>with</b> <b>units</b>("m") =
+    0.5 * (9.81 <b>with</b> <b>units</b>("m s^-2")) * t * t;
 
-vel = derivative(pos);              // (f64 with units("s")) -> f64 with units("m s^-1")
-acc = derivative(vel);              // (f64 with units("s")) -> f64 with units("m s^-2")
-v3 = vel(3000.0 with units("ms"));  // lossless rescaling ms -> s -> 29.43 m s^-1
+vel = derivative(pos);              <i>// (f64 with units("s")) -&gt; f64 with units("m s^-1")</i>
+acc = derivative(vel);              <i>// (f64 with units("s")) -&gt; f64 with units("m s^-2")</i>
+v3 = vel(3000.0 <b>with</b> <b>units</b>("ms"));  <i>// lossless rescaling ms -&gt; s -&gt; 29.43 m s^-1</i>
 
-// Built-in forward, reverse, & second-order AD (`grad`, `jvp`, `vjp`, `hvp`) + multi-unit gradient.
-cubic(x: f64) -> f64 = x * x * x - 3.0 * x;
-slope_at_2 = grad(cubic, 2.0);               // 9.0
-(y_fwd, dy_fwd) = jvp(cubic, 2.0, 1.0);      // (2.0, 9.0)
-(y_rev, pullback) = vjp(cubic, 2.0);         // primal + reverse pullback closure
-curv_at_2 = hvp(cubic, 2.0, 1.0);            // 12.0 in O(work(cubic))
+<i>// Built-in forward, reverse, &amp; second-order AD (`grad`, `jvp`, `vjp`, `hvp`) + multi-unit gradient.</i>
+cubic(x: <b>f64</b>) -&gt; <b>f64</b> = x * x * x - 3.0 * x;
+slope_at_2 = grad(cubic, 2.0);               <i>// 9.0</i>
+(y_fwd, dy_fwd) = jvp(cubic, 2.0, 1.0);      <i>// (2.0, 9.0)</i>
+(y_rev, pullback) = vjp(cubic, 2.0);         <i>// primal + reverse pullback closure</i>
+curv_at_2 = hvp(cubic, 2.0, 1.0);            <i>// 12.0 in O(work(cubic))</i>
 
-energy(x: f64 with units("m"), t: f64 with units("s")) -> f64 with units("J") =
-    (10.0 with units("N")) * x + (5.0 with units("W")) * t;
-(force_n, power_w) = gradient(energy, 2.0 with units("m"), 3.0 with units("s")); // (N, W)
-```
+energy(x: <b>f64</b> <b>with</b> <b>units</b>("m"), t: <b>f64</b> <b>with</b> <b>units</b>("s")) -&gt; <b>f64</b> <b>with</b> <b>units</b>("J") =
+    (10.0 <b>with</b> <b>units</b>("N")) * x + (5.0 <b>with</b> <b>units</b>("W")) * t;
+(force_n, power_w) = gradient(energy, 2.0 <b>with</b> <b>units</b>("m"), 3.0 <b>with</b> <b>units</b>("s")); <i>// (N, W)</i></code></pre>
 
 ### Native N-D Tensors and All Four Hurwitz Division Algebras
 
@@ -927,28 +871,26 @@ Scientific computing, robotics, graphics, and machine learning depend on multidi
 - **Linear-time optimal matrix-chain parenthesization:** Because matrix multiplication is associative over exact rings/semirings (and under `@approx` on IEEE-754 floats), Zed's tensor optimizer and linear-algebra libraries (`math.matrix_chain`, `linalg.mat_mul_chain`, `ml.torch.tensor.matmul_chain`, `ml.jax.linalg.bmatmul_chain`) automatically group chains of matrix/vector products using the [$O(n^3)$ matrix-chain DP recurrence](https://github.com/ZedPL/zedc/wiki/Features#turns-recurrence-relations-into-optimal-dp-algorithms-automatically) — capped to windows of up to **50 matrices** (`MAX_CHAIN_WINDOW = 50`, breaking longer chains into runs of up to 50 grouped recursively) so choosing the optimal grouping stays strictly **linear $O(N)$** in chain length while avoiding $O(n^3)$ matrix-matrix intermediates when contracting against a vector.
 - **All four Hurwitz normed division algebras:** Native `real` ($\mathbb{R}$), `complex` ($\mathbb{C}$), `quat` ($\mathbb{H}$), and `oct` ($\mathbb{O}$) with arity-overloaded constructors (`quat(re, [i, j, k])` or `quat(w, x, y, z)`; `oct(re, [e1..e7])` or `oct(e0..e7)`), exact carrier laws (non-commutative `quat`, non-associative `oct`, 3D & 7D `cross`), and full `alg_mul`/`alg_add`/`conj`/`re`/`im`/`normSq` + built-in AD differentiation (`grad`/`vjp` over quaternion/octonion dynamics).
 
-```zed
-// 1. Named-axis tensor contraction with compile-time dimension & unit agreement.
+<pre><code><i>// 1. Named-axis tensor contraction with compile-time dimension &amp; unit agreement.</i>
 project_batch(
-    x: [f64; batch: _, feat: 64],
-    w: [f64; feat: 64, out: 16],
-) -> [f64; batch: _, out: 16] = matmul(x, w);
+    x: [<b>f64</b>; batch: _, feat: 64],
+    w: [<b>f64</b>; feat: 64, out: 16],
+) -&gt; [<b>f64</b>; batch: _, out: 16] = matmul(x, w);
 
-// 2. Native Hurwitz `quat` (non-commutative) & `oct` (non-associative) with arity overloading.
-so3_rotate(q: QuatF64, vx: f64, vy: f64, vz: f64) -> QuatF64 {
-    pure = quat(0.0, vx, vy, vz);                    // 4-arg flat form (2-arg quat(re, [x,y,z]) also supported)
+<i>// 2. Native Hurwitz `quat` (non-commutative) &amp; `oct` (non-associative) with arity overloading.</i>
+so3_rotate(q: QuatF64, vx: <b>f64</b>, vy: <b>f64</b>, vz: <b>f64</b>) -&gt; QuatF64 {
+    pure = <b>quat</b>(0.0, vx, vy, vz);                    <i>// 4-arg flat form (2-arg quat(re, [x,y,z]) also supported)</i>
     alg_mul(alg_mul(q, pure), conj(q))
 }
 
-oct_associator_nonzero() -> bool {
-    a = oct(0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0); // e1
-    b = oct(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0); // e2
-    c = oct(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0); // e4
+oct_associator_nonzero() -&gt; <b>bool</b> {
+    a = <b>oct</b>(0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0); <i>// e1</i>
+    b = <b>oct</b>(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0); <i>// e2</i>
+    c = <b>oct</b>(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0); <i>// e4</i>
     lhs = alg_mul(alg_mul(a, b), c);
     rhs = alg_mul(a, alg_mul(b, c));
-    !alg_eq(lhs, rhs)                                // true: octonion multiplication is non-associative!
-}
-```
+    !alg_eq(lhs, rhs)                                <i>// true: octonion multiplication is non-associative!</i>
+}</code></pre>
 
 ### Automatic Algebraic Property Discovery
 
@@ -964,23 +906,21 @@ Most compilers hardcode a tiny list of peephole identities for `+` and `*` on ma
 
 **AC E-Graph Rewriting, Third Homomorphism Synthesis, & Strict Soundness Split:** Proved properties feed directly into Zed's **weakly term-acyclic Associative-Commutative (AC) e-graph** (28 kernel laws, guaranteed termination without arbitrary step cutoffs) to synthesize **Third Homomorphism Theorem** parallel folds, **catamorphism/deforestation stream fusion** (`CatamorphismStreamFuseSound`), and **semiring contraction factoring & parallel prefix scans** (`SemiringDistribFactorSound`) — while enforcing **exact carrier-specific laws** (refusing `Field` over IEEE `f64` and refusing associativity over octonions `oct`). Only proof-grade evidence (`Axiom`, `CheckedExhaustive`, `Proved(cert)`) licenses optimizations or coordination-free scheduling; property tests never do. Moreover, Zed's CALM verdict analyzer distinguishes monotone pen-lane `fix` edges from non-monotone commitment-lane `gen` edges (`!s.contains(k)`, `count == k`, `else #notFound`) and lets exported functions carry a Datafun-style verified `@monotone` facet across module boundaries.
 
-```zed
-// Because `max` is proved associative, commutative, and idempotent (a join-semilattice),
-// reducer pushes run concurrently in any order with zero locks or coordination barriers;
-// `(min, +)` forms a selective tropical semiring -> lowers to Knuth-Dijkstra fixpoint!
-max_by_bucket(events: [{ key: int, score: int }]) -> int ->? int {
-    peaks: int ->? int with reducer(max);
-    for ev in events {
-        peaks[ev.key] <- ev.score;
+<pre><code><i>// Because `max` is proved associative, commutative, and idempotent (a join-semilattice),</i>
+<i>// reducer pushes run concurrently in any order with zero locks or coordination barriers;</i>
+<i>// `(min, +)` forms a selective tropical semiring -&gt; lowers to Knuth-Dijkstra fixpoint!</i>
+max_by_bucket(events: [{ key: <b>int</b>, score: <b>int</b> }]) -&gt; <b>int</b> -&gt;? <b>int</b> {
+    peaks: <b>int</b> -&gt;? <b>int</b> <b>with</b> <b>reducer</b>(max);
+    <b>for</b> ev <b>in</b> events {
+        peaks[ev.key] &lt;- ev.score;
     }
     peaks
 }
 
-// Exportable `@monotone` `#evidence` facet verified fail-closed across module boundaries.
-@monotone
-grows_approval(votes: Set(Utf8String), reviewer: Utf8String) -> Set(Utf8String) =
-    votes.insert(reviewer);
-```
+<i>// Exportable `@monotone` `#evidence` facet verified fail-closed across module boundaries.</i>
+<b><i>@monotone</i></b>
+grows_approval(votes: <b>Set</b>(<b>Utf8String</b>), reviewer: <b>Utf8String</b>) -&gt; <b>Set</b>(<b>Utf8String</b>) =
+    votes.insert(reviewer);</code></pre>
 
 ### Zero-SDK Any-to-Any Cross-Compilation Across OSes and ISAs
 
@@ -1003,29 +943,27 @@ Cross-compiling in C, C++, or Rust usually means installing gigabytes of target 
 - **Additional Non-CPU Compilation Targets:** From any host OS/ISA, `zedc` also compiles directly to **GPU** targets (`#gpu`: CUDA PTX, Vulkan & WebGPU SPIR-V, AMD ROCm/AMDGPU, Apple Metal), **symmetric C11/C++11 libraries** (`--c-library` with `_Static_assert` headers), and includes pure-Zed **MCU** (`ARM Cortex-M`, `RV32IMAC`/`RV64IMAC`, `AVR8`) and **FPGA/HDL** (`SystemVerilog`, `FIRRTL`) backend packages (see the full target table directly below).
 - **Two-Axis `S0` Compiler Specialization & Multi-Tier CPU Dispatch:** Every `zedc` binary specializes along $\text{CompilerBuild} = \text{HostSpec} \times \text{CompilerTargetProfile}$ via partial evaluation (`0 B` emitted for excluded backends, linkers, or platform adapters), and `--cpu-tiers` emits fat binaries that dispatch to the fastest verified SIMD tier at startup while keeping bit-identical semantics.
 
-```zed
-// Cross-compile the exact same source from ANY host (Linux, macOS, or Windows) to ANY target
-// with zero Xcode, zero Visual Studio, and zero external cross-linkers:
-//   zedc build --target aarch64-macos   --out app_mac_arm64 app.zed
-//   zedc build --target x86_64-windows  --out app_win64.exe app.zed
-//   zedc build --target riscv64-linux   --out app_rv64      app.zed
-//   zedc build --target wasm32-wasi     --out app.wasm      app.zed
-describe_target() -> Utf8String {
-    os = match target_os() {
-        #linux -> "linux",
-        #macos -> "macos",
-        #windows -> "windows",
-        #wasi -> "wasi",
+<pre><code><i>// Cross-compile the exact same source from ANY host (Linux, macOS, or Windows) to ANY target</i>
+<i>// with zero Xcode, zero Visual Studio, and zero external cross-linkers:</i>
+<i>//   zedc build --target aarch64-macos   --out app_mac_arm64 app.zed</i>
+<i>//   zedc build --target x86_64-windows  --out app_win64.exe app.zed</i>
+<i>//   zedc build --target riscv64-linux   --out app_rv64      app.zed</i>
+<i>//   zedc build --target wasm32-wasi     --out app.wasm      app.zed</i>
+describe_target() -&gt; <b>Utf8String</b> {
+    os = <b>match</b> target_os() {
+        <b>#linux</b> -&gt; "linux",
+        <b>#macos</b> -&gt; "macos",
+        <b>#windows</b> -&gt; "windows",
+        <b>#wasi</b> -&gt; "wasi",
     };
-    isa = match target_isa() {
-        #x86_64 -> "x86_64",
-        #aarch64 -> "aarch64",
-        #riscv64 -> "riscv64",
-        #wasm32 -> "wasm32",
+    isa = <b>match</b> target_isa() {
+        <b>#x86_64</b> -&gt; "x86_64",
+        <b>#aarch64</b> -&gt; "aarch64",
+        <b>#riscv64</b> -&gt; "riscv64",
+        <b>#wasm32</b> -&gt; "wasm32",
     };
     "${isa}-${os}"
-}
-```
+}</code></pre>
 
 ### Native GPU, WebAssembly, FPGA/HDL, and Microcontroller Backends
 
@@ -1041,13 +979,11 @@ Every compilation target in Zed declares an exhaustive, wildcard-free `TargetPro
 | **`#hdl`** | Pure-Zed packages (`zed/backend/hdl*`); CLI target fail-closed | SystemVerilog & FIRRTL RTL emission: `--total` + static-shape subset, backward bit-width propagation, Bluespec guarded rules, SDF FIFOs, systolic stencils |
 | **`#cluster`** | Planned (fail-closed) | Naiad/DBSP partitioned workers, CALM barrier placement with commitment signers, Lattice Variable (LVar) `#notYetFinal` reads, `#lost` partition atoms, wave-epoch lease cleanup |
 
-```zed
-// Portable pure-Zed kernel with optional hardware-tier `@equivalent` dispatch:
-// the pure body remains the normative specification on CPU, GPU, Wasm, and beyond.
-@target(#gpu)
-axpy_kernel(a: f32, xs: [f32; n: _], ys: [f32; n: _]) -> [f32; n: _] =
-    (xs, ys) into (i -> a * xs[i] + ys[i]);
-```
+<pre><code><i>// Portable pure-Zed kernel with optional hardware-tier `@equivalent` dispatch:</i>
+<i>// the pure body remains the normative specification on CPU, GPU, Wasm, and beyond.</i>
+<b><i>@target</i></b>(<b>#gpu</b>)
+axpy_kernel(a: <b>f32</b>, xs: [<b>f32</b>; n: _], ys: [<b>f32</b>; n: _]) -&gt; [<b>f32</b>; n: _] =
+    (xs, ys) <b>into</b> (i -&gt; a * xs[i] + ys[i]);</code></pre>
 
 ### Symmetric C Library Export
 
@@ -1057,21 +993,19 @@ Zed interoperates cleanly in both directions: not only can Zed isolate untrusted
 - **Sealed local-symbol boundaries:** Emitted libraries seal internal helper symbols cleanly so `0` Zed compiler or runtime internals collide with the host application's linker namespace.
 - **$O(N)$ single-arena DAG marshaling freed in $O(1)$:** Returned graphs, arrays, and strings marshal into a single flat caller-owned arena block that the C host releases with one `O(1)` call to the generated `<prefix>_free(root)` function — eliminating per-node FFI destructor storms and cross-allocator heap corruption.
 
-```zed
-// Pure Zed module exported directly to C11/C++11 via `zedc build --c-library`.
-// Generates `pricing.h` with `_Static_assert` ABI guards and O(1) arena teardown.
-struct Quote { price_cents: i64, qty: i64 }
+<pre><code><i>// Pure Zed module exported directly to C11/C++11 via `zedc build --c-library`.</i>
+<i>// Generates `pricing.h` with `_Static_assert` ABI guards and O(1) arena teardown.</i>
+<b>struct</b> Quote { price_cents: <b>i64</b>, qty: <b>i64</b> }
 
-@export("c")
-quote_total_cents(items: [Quote]) -> i64 =
-    loop i {
-        initial sum: i64 = 0;
-        while i < items.len;
-        q = items[i] else #outOfBounds -> @sentinel Quote(price_cents: 0, qty: 0);
+<b><i>@export</i></b>("c")
+quote_total_cents(items: [Quote]) -&gt; <b>i64</b> =
+    <b>loop</b> i {
+        <b>initial</b> sum: <b>i64</b> = 0;
+        <b>while</b> i &lt; items.len;
+        q = items[i] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> Quote(price_cents: 0, qty: 0);
         sum' = sum + q.price_cents * q.qty;
         sum'
-    };
-```
+    };</code></pre>
 
 ### Declarative Lossless Bidirectional Binary and Text Codecs
 
@@ -1081,26 +1015,24 @@ In Zed, **`struct ... grammar`** declares a binary or text format once right alo
 - **Binary wire formats:** Explicit `bytes(...)` magic headers, `with endian(#little | #big)`, bit-level `bits(n)` packing, `length(...)` prefixes, `terminated(...)` frames, and `tagged` union discriminants lower directly to straight-line native loads and stores.
 - **Text grammars & `#syntaxError` recovery:** Composable token grammars (`type Ident = Utf8String matching grammar { alpha+ };`), `sep ","` lists, and unignorable `#syntaxError` atoms guarantee that every valid serialized value parses back to the exact original value.
 
-```zed
-// 1. Binary wire codec (GGUF header): S0 PE synthesizes zero-alloc native parser + serializer.
-struct GgufHeader grammar {
+<pre><code><i>// 1. Binary wire codec (GGUF header): S0 PE synthesizes zero-alloc native parser + serializer.</i>
+<b>struct</b> GgufHeader <b>grammar</b> {
     bytes(0x47, 0x47, 0x55, 0x46)
-    version: u32 with endian(#little)
-    tensor_count: u64 with endian(#little)
-    kv_count: u64 with endian(#little)
+    version: <b>u32</b> <b>with</b> <b>endian</b>(<b>#little</b>)
+    tensor_count: <b>u64</b> <b>with</b> <b>endian</b>(<b>#little</b>)
+    kv_count: <b>u64</b> <b>with</b> <b>endian</b>(<b>#little</b>)
 }
 
-// 2. Lossless text grammar codec with explicit `#syntaxError` recovery.
-type Ident = Utf8String matching grammar { alpha+ };
-type Digits = Utf8String matching grammar { digit+ };
-struct KvPair grammar { key: Ident "=" val: Digits }
-struct KvMap grammar { "{" entries: KvPair* sep "," "}" }
+<i>// 2. Lossless text grammar codec with explicit `#syntaxError` recovery.</i>
+<b>type</b> Ident = <b>Utf8String</b> <b>matching</b> <b>grammar</b> { alpha+ };
+<b>type</b> Digits = <b>Utf8String</b> <b>matching</b> <b>grammar</b> { digit+ };
+<b>struct</b> KvPair <b>grammar</b> { key: Ident "=" val: Digits }
+<b>struct</b> KvMap <b>grammar</b> { "{" entries: KvPair* sep "," "}" }
 
-roundtrip_kv(raw: Utf8String) -> Utf8String | #syntaxError {
+roundtrip_kv(raw: <b>Utf8String</b>) -&gt; <b>Utf8String</b> | <b>#syntaxError</b> {
     parsed = KvMap.parseText(raw);
-    parsed.serializeText   // guaranteed lossless round-trip on every valid input!
-}
-```
+    parsed.serializeText   <i>// guaranteed lossless round-trip on every valid input!</i>
+}</code></pre>
 
 ### Fast, Low-RAM Self-Hosted Compilation and Tiny Binaries
 
@@ -1111,16 +1043,14 @@ Heavy compiler toolchains routinely demand gigabytes of RAM, minutes of rebuild 
 - **Diverse Double-Compiling (DDC), Trusting-Trust resistance, & post-link `W^X` / `TraceOrderCert` audits:** Pure-Zed self-hosting reaches a bit-identical SHA-256 hermetic fixpoint (`sha256(stage3.o) == sha256(stage4.o)` / `s4.o == s5.o` under `env -i PATH=/nonexistent ZED_S1_VERIFY_LIVE_ZERO=1`), verified against Ken Thompson's Trusting-Trust attack by Zed's self-hosted **Wheeler Diverse Double-Compiling (DDC)** engine (`zed/bootstrap/ddc.zed`, `zedc verify-fixpoint`). Every emitted binary passes a **post-link ELF64 `W^X` audit** (`zed/bootstrap/ddc/elf_audit.zed` — proving zero writable-and-executable `PT_LOAD` segments, zero host RPATHs, and zero DWARF leaks), carries **`TraceOrderCert`** proofs guaranteeing deterministic side-effect ordering across optimizations, and is continuously cross-checked across four independent execution tiers: pure interpreter `==` Pre-PE JIT `==` Post-PE JIT `==` stripped AOT ELF (`live_objects() == 0`).
 - **Tiny stripped executables (`536 B`–`< 1 MB`):** Because `S0` partial evaluation folds static programs and strips unused runtime subsystems cleanly, pure-Zed native ELF64 `build` emits standalone `x86_64-linux` binaries down to **`536 B`–`568 B`** (`0` `PT_INTERP`, `0` `DT_NEEDED`, direct Linux syscalls) and keeps general standalone stripped binaries strictly `< 1 MB` with zero compiler symbols and zero host RPATHs. Core minimization also pushed `~46,500+` LOC of containers and codecs out of the compiler core into pure-Zed `zed/prelude/` and `ZedPL/libzed`, shrinking ZIR `PrimOp` from `129` to `~52` (`-59.7%`).
 
-```zed
-// Pure-Zed standalone program folded by S0 partial evaluation into a ~568 B stripped ELF64
-// binary with 0 shared library dependencies and 0 leaked Perceus heap objects:
-//   zedc build --release --strip --out hello_min hello_min.zed
-//   zedc verify-fixpoint   # verifies 3-stage bit-identical SHA-256 + Wheeler DDC
-main(m: MainArgs) -> int {
+<pre><code><i>// Pure-Zed standalone program folded by S0 partial evaluation into a ~568 B stripped ELF64</i>
+<i>// binary with 0 shared library dependencies and 0 leaked Perceus heap objects:</i>
+<i>//   zedc build --release --strip --out hello_min hello_min.zed</i>
+<i>//   zedc verify-fixpoint   # verifies 3-stage bit-identical SHA-256 + Wheeler DDC</i>
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> {
     _ = m.stdout.write("hello from pure-Zed\n");
     0
-}
-```
+}</code></pre>
 
 ### Unified Compiler, Interpreter, and Shell Toolchain Across All Distribution Channels
 
@@ -1160,19 +1090,17 @@ In both `zedi` and `zedsh`, paths are always **Unix-structured across Linux, mac
 | 17 | **mise / asdf** | Linux & macOS (`x86_64`, `aarch64`) | Planned | `mise use asdf:ZedPL/asdf-zedpl` · `asdf plugin add zedpl https://github.com/ZedPL/asdf-zedpl` |
 | 18 | **VS Code Marketplace, Open VSX, & TextMate Grammar** | VS Code, Cursor, Windsurf, VSCodium, Positron, Theia, Sublime, TextMate, JetBrains, Shiki | Live | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=zedpl.zed-language-server) (`code --install-extension zedpl.zed-language-server`) · [Open VSX Registry](https://open-vsx.org/extension/zedpl/zed-language-server) (`codium --install-extension zedpl.zed-language-server`) · [`editors/textmate/`](https://github.com/ZedPL/zedc/tree/main/editors/textmate) |
 
-```zed
-#!/usr/bin/env zedsh
-// Typed `zedsh` script replacing fragile Bash: explicit `with stderr:` routing,
-// zero word-splitting, typed failure atoms, and portable `/c/...` Windows paths.
-main(m: MainArgs) -> int {
-    pattern = m.args[1] else #outOfBounds -> @sentinel "ERROR";
-    log_dir = m.args[2] else #outOfBounds -> @sentinel "/var/log/app";
-    hits = `rg`["--no-heading", pattern, log_dir] with stderr: #drop
-        else #exit(_) -> @sentinel "";
+<pre><code><i>#!/usr/bin/env zedsh</i>
+<i>// Typed `zedsh` script replacing fragile Bash: explicit `with stderr:` routing,</i>
+<i>// zero word-splitting, typed failure atoms, and portable `/c/...` Windows paths.</i>
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> {
+    pattern = m.args[1] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> "ERROR";
+    log_dir = m.args[2] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> "/var/log/app";
+    hits = `rg`["--no-heading", pattern, log_dir] <b>with</b> stderr: <b>#drop</b>
+        <b>else</b> <b>#exit</b>(_) -&gt; <b><i>@sentinel</i></b> "";
     _ = m.stdout.write("matched lines: ${hits.lines.len}\n");
     0
-}
-```
+}</code></pre>
 
 ### Built-In LSP-Backed MCP Server with One-Command AI Harness Install
 
@@ -1182,17 +1110,15 @@ Zed is a new language, so today's LLMs have little or no Zed code in their pre-t
 - **20 live semantic tools (7 core + 13 `lsp_*`):** Agents call `dev` (format + check + test in one step), `ports` (capability audit), `cover` (branch/failure coverage), `patch_apply`, and 13 live Language Server tools (`lsp_diagnostics`, `lsp_hover`, `lsp_definition`, `lsp_references`, `lsp_completions`, `lsp_symbols`, `lsp_ast_match`, etc.) to inspect types, units, failure atoms, and whole-codebase structure deterministically.
 - **One-command interactive setup across `46` AI coding harnesses:** Running **`zedc mcp install`** automatically scans OS-appropriate config directories across Linux, macOS, and Windows for **`46` AI coding harnesses** (including Claude Code, Claude Desktop, OpenAI Codex CLI, Gemini CLI, Google Antigravity, Cursor, Windsurf, GitHub Copilot, VS Code, Cline CLI, Roo Code, Devin, OpenCode, Qwen Code, Kimi Code, and 30+ more), presents an **interactive raw-mode Terminal User Interface (TUI) checkbox selector** (POSIX + Win32) so you can toggle exactly which detected harnesses to wire up, patches JSON/JSONC/YAML/TOML configs safely with backups, and prints a concise summary.
 
-```zed
-// 1. One command wires `zedc mcp` into every installed AI coding harness on your machine:
-//      zedc mcp install
-//    (or preview without modifying config files via `zedc mcp install --dry-run`)
-//
-// 2. Then simply ask your AI agent: "Use the zed MCP server to build a CLI parser in Zed."
-//    The agent automatically loads the embedded Zed spec and iterates with `dev`,
-//    `lsp_diagnostics`, and `zedc test` until there are 0 warnings and 0 leaks.
-verify_cli_banner(name: Utf8String) -> Utf8String =
-    "zed-mcp ready for ${name.trim}";
-```
+<pre><code><i>// 1. One command wires `zedc mcp` into every installed AI coding harness on your machine:</i>
+<i>//      zedc mcp install</i>
+<i>//    (or preview without modifying config files via `zedc mcp install --dry-run`)</i>
+<i>//</i>
+<i>// 2. Then simply ask your AI agent: "Use the zed MCP server to build a CLI parser in Zed."</i>
+<i>//    The agent automatically loads the embedded Zed spec and iterates with `dev`,</i>
+<i>//    `lsp_diagnostics`, and `zedc test` until there are 0 warnings and 0 leaks.</i>
+verify_cli_banner(name: <b>Utf8String</b>) -&gt; <b>Utf8String</b> =
+    "zed-mcp ready for ${name.trim}";</code></pre>
 
 ### Incremental RP-DAG LSP, HTML API Docs, and Typed AST Search
 
@@ -1202,18 +1128,16 @@ Modern developer tooling should never stall on multi-second re-typechecks, ship 
 - **Compiled searchable HTML API docs (`zedc doc --out --strict-links`):** Compiles complete standalone HTML API documentation (shipped for `zed/prelude`, `zed/lib`, and `libzed` right beside the live browser playground on [zedpl.org](https://zedpl.org/)) resolving the exact same clickable `[symbol]` and `[param]` hyperlinks with XSS/traversal validation and fail-closed `--strict-links` auditing.
 - **$O(N \log N)$ typed AST structural search (`zedc query --ast-match`):** Searches entire repositories structurally using conflict-free `${var:kind}` metavariables and `where` predicates (returning structured `$symbol -> CaptureRecord` JSON span maps), alongside the 10-rule `zedc audit --idioms` checker and `zedc fmt` (`CanonFmt(DotAssign)` canonical formatter).
 
-```zed
-/// Scales [value] by [factor] and clamps the result below [limit].
-/// Clickable `[value]`, `[factor]`, and `[limit]` links jump to their parameter definitions
-/// via F12 in VS Code AND compile to `<a href="#...">` anchors in `zedc doc --out`.
-///
-/// Whole-codebase AST search example:
-///   zedc query --ast-match 'if ${c:expr} then ${a:expr} else ${a:expr}' src/
-clamp_scaled(value: int, factor: int[1..], limit: int) -> int {
+<pre><code><i>/// Scales [value] by [factor] and clamps the result below [limit].</i>
+<i>/// Clickable `[value]`, `[factor]`, and `[limit]` links jump to their parameter definitions</i>
+<i>/// via F12 in VS Code AND compile to `&lt;a href="#..."&gt;` anchors in `zedc doc --out`.</i>
+<i>///</i>
+<i>/// Whole-codebase AST search example:</i>
+<i>///   zedc query --ast-match 'if ${c:expr} then ${a:expr} else ${a:expr}' src/</i>
+clamp_scaled(value: <b>int</b>, factor: <b>int</b>[1..], limit: <b>int</b>) -&gt; <b>int</b> {
     scaled = value * factor;
-    if scaled > limit { limit } else { scaled }
-}
-```
+    <b>if</b> scaled &gt; limit { limit } <b>else</b> { scaled }
+}</code></pre>
 
 ### Verified Four-Part Diagnostics and Machine-Checked Repair Menus
 
@@ -1224,21 +1148,19 @@ Most compilers emit free-form error prose paired with speculative IDE quick-fixe
 3. **Machine-Checked Closed Repair Menus:** Every machine-applicable quick-fix rewrites the full expression or statement in surface Zed syntax and is offered **only after the checker verifies that applying the edit causes the unit to type-check cleanly** (including `@deprecated(use: replacement)` behavior-preserving mechanical migrations). Unchecked advice stays strictly plain prose.
 4. **Causal Surface-Term Derivation & First-Class `DiagDoc`:** Every constraint step leading to the conflict is numbered once in causal order using **surface Zed terms only** (never leaking internal kernel or solver names), and diagnostics serialize deterministically as first-class `DiagDoc` values across CLI, LSP, and MCP JSON APIs alongside typed holes (`?`) that report expected types and matching in-scope bindings.
 
-```zed
-// 1. `@deprecated(use: ...)` attaches a verified behavior-preserving repair edit
-//    that mechanically rewrites callers and is checked to compile before being offered.
-@deprecated(use: scale_checked)
-scale_legacy(x: int) -> int = x * 2;
+<pre><code><i>// 1. `@deprecated(use: ...)` attaches a verified behavior-preserving repair edit</i>
+<i>//    that mechanically rewrites callers and is checked to compile before being offered.</i>
+<b><i>@deprecated</i></b>(use: scale_checked)
+scale_legacy(x: <b>int</b>) -&gt; <b>int</b> = x * 2;
 
-scale_checked(x: int[0..=1000000]) -> int[0..=2000000] = x * 2;
+scale_checked(x: <b>int</b>[0..=1000000]) -&gt; <b>int</b>[0..=2000000] = x * 2;
 
-// 2. Typed hole `?` asks the checker for the exact expected type and matching bindings:
-//      zedc query --holes --json app.zed
-finish_invoice(subtotal: int[0..], tax: int[0..]) -> int[0..] {
+<i>// 2. Typed hole `?` asks the checker for the exact expected type and matching bindings:</i>
+<i>//      zedc query --holes --json app.zed</i>
+finish_invoice(subtotal: <b>int</b>[0..], tax: <b>int</b>[0..]) -&gt; <b>int</b>[0..] {
     total = subtotal + tax;
     total
-}
-```
+}</code></pre>
 
 ### Built-In Adversarial Testing, VOPR Fault Simulation, and Concolic Fuzzing
 
@@ -1248,23 +1170,21 @@ Testing infrastructure in Zed is built directly into [`zedc`](Command-Line-Optio
 - **Built-in VOPR-style deterministic fault-injection simulator (`zedc sim`):** Inspired by TigerBeetle's Viewstamped Operation Replicator (VOPR), models real storage, crash, and network hazards — including a torn-write Write-Ahead Log (WAL) virtual filesystem double, deterministic event scheduling, zero-leak Perceus oracle, and 1-minimal failing-trace shrinking — so distributed and storage code can be torture-tested deterministically on a single laptop.
 - **Quartz multi-core critical-path profiler (`zedc profile`) & pure-Zed concolic SMT fuzzing:** `zedc profile` runs an $O(n \log n)$ sweep-line critical-path tracer (`dt / active_workers`, Hollingsworth critical-path DAG) outputting Chrome Trace JSON to pinpoint exact parallel bottlenecks, while `libzed.fuzz_smt` / `zed-fuzz` pairs structured grammar-aware generation, delta-minimization shrinking, and a pure-Zed SMT solver (zero external Z3 dependency) to cross-check `interpreter == unopt == opt` under `ZED_S1_VERIFY_LIVE_ZERO=1` and `ZED_RT_STRICT=1`.
 
-```zed
-// Pure-Zed unit + negative-control test runnable under:
-//   ZED_S1_VERIFY_LIVE_ZERO=1 ZED_RT_STRICT=1 zedc test --no-cache --mutate app_tests.zed
-//   zedc sim --seed 42 --steps 50000 storage_sim.zed
-//   zedc profile --chrome-trace /tmp/trace.json bench.zed
-safe_withdraw(balance: int[0..], amount: int[0..]) -> int[0..] | #insufficientFunds =
-    if amount <= balance then balance - amount else #insufficientFunds;
+<pre><code><i>// Pure-Zed unit + negative-control test runnable under:</i>
+<i>//   ZED_S1_VERIFY_LIVE_ZERO=1 ZED_RT_STRICT=1 zedc test --no-cache --mutate app_tests.zed</i>
+<i>//   zedc sim --seed 42 --steps 50000 storage_sim.zed</i>
+<i>//   zedc profile --chrome-trace /tmp/trace.json bench.zed</i>
+safe_withdraw(balance: <b>int</b>[0..], amount: <b>int</b>[0..]) -&gt; <b>int</b>[0..] | <b>#insufficientFunds</b> =
+    <b>if</b> amount &lt;= balance <b>then</b> balance - amount <b>else</b> <b>#insufficientFunds</b>;
 
-test_withdraw_positive_and_negative_control() -> bool {
-    ok_path = (safe_withdraw(100, 40) else #insufficientFunds -> @sentinel -1) == 60;
-    fail_path = match safe_withdraw(20, 50) {
-        #insufficientFunds -> true,
-        _ -> false,
+test_withdraw_positive_and_negative_control() -&gt; <b>bool</b> {
+    ok_path = (safe_withdraw(100, 40) <b>else</b> <b>#insufficientFunds</b> -&gt; <b><i>@sentinel</i></b> -1) == 60;
+    fail_path = <b>match</b> safe_withdraw(20, 50) {
+        <b>#insufficientFunds</b> -&gt; <b>true</b>,
+        _ -&gt; <b>false</b>,
     };
-    ok_path && fail_path
-}
-```
+    ok_path &amp;&amp; fail_path
+}</code></pre>
 
 ---
 

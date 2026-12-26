@@ -18,7 +18,7 @@ Installing `zedpl` gives you three standalone binaries:
 | **`zedsh`** | **Interactive & scripting shell** (`/etc/shells`-compatible) | Interactive terminal shell (`zedsh`), `zedsh -c '...'`, and replacing fragile Bash scripts with statically verified `#!/usr/bin/env zedsh` scripts |
 
 > **What works today vs. upcoming shell sugar:**
-> - **Shipped in `v0.9.0` today:** Both `zedi` and `zedsh` standalone binaries ship across Linux, macOS, and Windows with interactive REPL/shell sessions, `-e` / `-c` one-liners, `--interp` vs. native JIT execution, `--batch`, `--json`, `-l`/`--login` (`/etc/shells` compatibility), `#!/usr/bin/env zedi` and `#!/usr/bin/env zedsh` shebangs, `MainArgs` (`m.args`, `m.stdout`, `m.stderr`), pure-Zed file/text/data processing, parallel folds (`><`), and inline `test { ... }`.
+> - **Shipped today:** Both `zedi` and `zedsh` standalone binaries ship across Linux, macOS, and Windows with interactive REPL/shell sessions, `-e` / `-c` one-liners, `--interp` vs. native JIT execution, `--batch`, `--json`, `-l`/`--login` (`/etc/shells` compatibility), `#!/usr/bin/env zedi` and `#!/usr/bin/env zedsh` shebangs, `MainArgs` (`m.args`, `m.stdout`, `m.stderr`), pure-Zed file/text/data processing, parallel folds (`><`), and inline `test { ... }`.
 > - **Zed-as-a-Shell syntax (`design/06-05 §5.3`):** The four shell extensions shown below — backtick external commands (`` `cmd`[args] ``), single-stream `|` pipelines with mandatory `with stderr:`, `with prop: val` command options, rightward `=>` sinks, and `@readOnly`/`@idempotent`/`@serial` command annotations — are normatively specified in [`design/06-05`](https://github.com/ZedPL/zedc/blob/main/design/06-tooling-and-architecture/05-zed-executor-zedsh-and-shell-semantics.md) and being rolled out on top of the pure-Zed runtime. Pure-Zed examples below run directly today; backtick/pipe/`=>` examples demonstrate the normative `zedsh` shell syntax.
 
 ---
@@ -54,20 +54,18 @@ zedi --json -e '6 * 7'
 
 The Zed lexer ignores a leading `#!...` line at byte offset `0`, so any `.zed` file can be marked `chmod +x` and run directly:
 
-```zed
-#!/usr/bin/env zedi
+<pre><code><i>#!/usr/bin/env zedi</i>
 
-/// Formats a greeting for the supplied name (or `"world"` if empty).
-greet(name: Utf8String) -> Utf8String = if name == "" then "Hello, world!" else "Hello, ${name}!" test {
-    "" -> "Hello, world!",
-    "Ada" -> "Hello, Ada!",
+<i>/// Formats a greeting for the supplied name (or `"world"` if empty).</i>
+greet(name: <b>Utf8String</b>) -&gt; <b>Utf8String</b> = <b>if</b> name == "" <b>then</b> "Hello, world!" <b>else</b> "Hello, ${name}!" <b>test</b> {
+    "" -&gt; "Hello, world!",
+    "Ada" -&gt; "Hello, Ada!",
 }
 
-main(m: MainArgs) {
-    who = m.args[1] else #outOfBounds -> @sentinel "";
-    m.stdout <- greet(who) ++ "\n";
-}
-```
+main(m: <b>MainArgs</b>) {
+    who = m.args[1] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> "";
+    m.stdout &lt;- greet(who) ++ "\n";
+}</code></pre>
 
 ```bash
 chmod +x hello.zed
@@ -152,17 +150,15 @@ Zed solves all of these with **four small, composable mechanisms** (`design/06-0
 
 External executables use backticks and an explicit `[Utf8String]` argument array. **No whitespace splitting or implicit globbing ever occurs inside arguments** — making shell injection structurally impossible:
 
-```zed
-// Bare command (no arguments)
-(out, err) = `uname` else #exit(code:, stdout:, stderr:) -> ("", stderr);
+<pre><code><i>// Bare command (no arguments)</i>
+(out, err) = `uname` <b>else</b> <b>#exit</b>(code:, stdout:, stderr:) -&gt; ("", stderr);
 
-// Explicit argument list — filenames with spaces, `$`, `;`, or quotes are always 100% literal!
-(hits, gerr) = `rg`["-n", "--color=never", pattern, file_with_spaces] else #_ -> ("", "");
+<i>// Explicit argument list — filenames with spaces, `$`, `;`, or quotes are always 100% literal!</i>
+(hits, gerr) = `rg`["-n", "--color=never", pattern, file_with_spaces] <b>else</b> <b>#_</b> -&gt; ("", "");
 
-// Dynamic flag/file arrays compose cleanly with spread `...`:
+<i>// Dynamic flag/file arrays compose cleanly with spread `...`:</i>
 flags = ["-n", "--smart-case"];
-(hits2, _) = `rg`[...flags, pattern, ...files] else #_ -> ("", "");
-```
+(hits2, _) = `rg`[...flags, pattern, ...files] <b>else</b> <b>#_</b> -&gt; ("", "");</code></pre>
 
 Every backtick command returns a **fail-closed tagged union**:
 - **Default:** `(Utf8String, Utf8String) | #exit(code: int[1..=255], stdout: Utf8String, stderr: Utf8String) | #spawnErr(ProcErr)` — success is `(stdout, stderr)`. Non-zero exit codes and missing executables **cannot be silently ignored**; the compiler forces you to handle or propagate them.
@@ -262,37 +258,36 @@ done
 ```
 
 **Zed (`#!/usr/bin/env zedsh` — using `text.parse_num` from the standard library):**
-```zed
-#!/usr/bin/env zedsh
-import text.parse_num.{parse_pos_int};
 
-main(m: MainArgs) -> int = match m.args[1] {
-    #outOfBounds -> {
-        m.stderr <- "usage: greet.zed <name> [repeats]\n";
+<pre><code><i>#!/usr/bin/env zedsh</i>
+<b>import</b> text.parse_num.{parse_pos_int};
+
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> = <b>match</b> m.args[1] {
+    <b>#outOfBounds</b> -&gt; {
+        m.stderr &lt;- "usage: greet.zed &lt;name&gt; [repeats]\n";
         2
     },
-    name -> {
-        rep_str = m.args[2] else #outOfBounds -> @sentinel "3";
-        match parse_pos_int(rep_str) {
-            (#invalidNumber | #overflow | #nonPositive) -> {
-                m.stderr <- "error: repeats must be a positive integer\n";
+    name -&gt; {
+        rep_str = m.args[2] <b>else</b> <b>#outOfBounds</b> -&gt; <b><i>@sentinel</i></b> "3";
+        <b>match</b> parse_pos_int(rep_str) {
+            (<b>#invalidNumber</b> | <b>#overflow</b> | <b>#nonPositive</b>) -&gt; {
+                m.stderr &lt;- "error: repeats must be a positive integer\n";
                 2
             },
-            repeats -> {
-                lines = loop i {
-                    initial .out: [Utf8String] = [];
-                    while i < repeats;
+            repeats -&gt; {
+                lines = <b>loop</b> i {
+                    <b>initial</b> .out: [<b>Utf8String</b>] = [];
+                    <b>while</b> i &lt; repeats;
                     idx = int_to_dec(i + 1);
                     tot = int_to_dec(repeats);
                     out' = out.push("[${idx}/${tot}] Hello, ${name}!");
                 }.out;
-                m.stdout <- lines.concat("\n") ++ "\n";
+                m.stdout &lt;- lines.concat("\n") ++ "\n";
                 0
             },
         }
     },
-};
-```
+};</code></pre>
 
 **Why it's better:** The standard library (`zed/lib/text/parse_num.zed`) provides strict, overflow-checked parsers (`parse_pos_int`, `parse_uint`, `parse_int`, `parse_f64`, `parse_bool`, `parse_size_bytes`, `parse_duration_ms`, etc.) whose failure atoms (`#invalidNumber | #overflow | #nonPositive`) cannot be silently ignored, while `parse_pos_int_or(rep_str, 3)` covers the common default-value case in one call.
 
@@ -319,31 +314,31 @@ rg "${flags[@]}" -- "$pattern" "$@"
 ```
 
 **Zed (`zedsh`):**
-```zed
-#!/usr/bin/env zedsh
 
-main(m: MainArgs) -> int = match m.args[1] {
-    #outOfBounds -> {
-        printlnErr("usage: search.zed <pattern> <files...>");
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> = <b>match</b> m.args[1] {
+    <b>#outOfBounds</b> -&gt; {
+        printlnErr("usage: search.zed &lt;pattern&gt; &lt;files...&gt;");
         2
     },
-    pattern -> {
+    pattern -&gt; {
         files = m.args.slice(2, m.args.len);
-        if files.len == 0 {
+        <b>if</b> files.len == 0 {
             printlnErr("no files specified");
             1
-        } else {
-            ignore_case = (m.env["IGNORE_CASE"] else #notFound -> @sentinel "0") == "1";
+        } <b>else</b> {
+            ignore_case = (m.env["IGNORE_CASE"] <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> "0") == "1";
             base_flags = ["-n", "--color=never"];
-            flags = if ignore_case then base_flags.push("-i") else base_flags;
+            flags = <b>if</b> ignore_case <b>then</b> base_flags.push("-i") <b>else</b> base_flags;
 
-            // Every element of `files` is passed verbatim to execve — spaces, `;`, `$(...)` cannot execute!
-            match `rg`[...flags, "--", pattern, ...files] with exit: #capture {
-                #spawnErr(e) -> {
+            <i>// Every element of `files` is passed verbatim to execve — spaces, `;`, `$(...)` cannot execute!</i>
+            <b>match</b> `rg`[...flags, "--", pattern, ...files] <b>with</b> exit: <b>#capture</b> {
+                <b>#spawnErr</b>(e) -&gt; {
                     printlnErr("failed to spawn rg: ${e}");
                     127
                 },
-                res -> {
+                res -&gt; {
                     print(res.stdout);
                     printErr(res.stderr);
                     res.code
@@ -351,8 +346,7 @@ main(m: MainArgs) -> int = match m.args[1] {
             }
         }
     },
-};
-```
+};</code></pre>
 
 ---
 
@@ -379,31 +373,30 @@ echo "$summary"
 ```
 
 **Zed (`zedsh` — zero temp files, streaming `O(1)` pipes):**
-```zed
-#!/usr/bin/env zedsh
 
-main(m: MainArgs) -> int = match (
-    `rg`["WARN", "src/"] with stderr: => rg_err
-        | `sort` with stderr: m.stderr
-        | `uniq`["-c"] with stderr: #drop
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> = <b>match</b> (
+    `rg`["WARN", "src/"] <b>with</b> stderr: =&gt; rg_err
+        | `sort` <b>with</b> stderr: m.stderr
+        | `uniq`["-c"] <b>with</b> stderr: <b>#drop</b>
 ) {
-    #exit(code:, stderr:, ..) -> {
+    <b>#exit</b>(code:, stderr:, ..) -&gt; {
         printlnErr("pipeline failed (exit ${int_to_dec(code)}): ${stderr}");
         code
     },
-    #spawnErr(e) -> {
+    <b>#spawnErr</b>(e) -&gt; {
         printlnErr("spawn error: ${e}");
         127
     },
-    summary -> {
-        if rg_err != "" {
+    summary -&gt; {
+        <b>if</b> rg_err != "" {
             printlnErr("rg warnings:\n" ++ rg_err);
         };
         println(summary);
         0
     },
-};
-```
+};</code></pre>
 
 ---
 
@@ -422,17 +415,16 @@ version=$(git describe --tags --always)
 ```
 
 **Zed (`zedsh`):**
-```zed
-// Separate log files (symmetric tuple routing — impossible to mix up `2>&1 >file` order!)
-`./build.sh` => (fs["out.log"], fs["err.log"]) else #exit(code:, ..) -> return code;
 
-// Append line-safe chronologically merged stdout+stderr to one log
-`./build.sh` with stderr: #merge => fs["all.log"]::append else #exit(code:, ..) -> return code;
+<pre><code><i>// Separate log files (symmetric tuple routing — impossible to mix up `2&gt;&amp;1 &gt;file` order!)</i>
+`./build.sh` =&gt; (fs["out.log"], fs["err.log"]) <b>else</b> <b>#exit</b>(code:, ..) -&gt; <b>return</b> code;
 
-// Capture stdout into an immutable binding while streaming stderr live to the console
-`git`["describe", "--tags", "--always"] => (raw_ver, m.stderr) else #_ -> ("unknown", ());
-version = raw_ver.trim;
-```
+<i>// Append line-safe chronologically merged stdout+stderr to one log</i>
+`./build.sh` <b>with</b> stderr: <b>#merge</b> =&gt; fs["all.log"]::append <b>else</b> <b>#exit</b>(code:, ..) -&gt; <b>return</b> code;
+
+<i>// Capture stdout into an immutable binding while streaming stderr live to the console</i>
+`git`["describe", "--tags", "--always"] =&gt; (raw_ver, m.stderr) <b>else</b> <b>#_</b> -&gt; ("unknown", ());
+version = raw_ver.trim;</code></pre>
 
 ---
 
@@ -456,46 +448,45 @@ esac
 ```
 
 **Zed (`zedsh` — exhaustive match over exit codes, zero global mode toggling):**
-```zed
-#!/usr/bin/env zedsh
 
-main(m: MainArgs) -> int = match (m.args[1], m.args[2]) {
-    (#outOfBounds, _) -> {
-        printlnErr("usage: compare.zed <file_a> <file_b>");
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> = <b>match</b> (m.args[1], m.args[2]) {
+    (<b>#outOfBounds</b>, _) -&gt; {
+        printlnErr("usage: compare.zed &lt;file_a&gt; &lt;file_b&gt;");
         2
     },
-    (_, #outOfBounds) -> {
-        printlnErr("usage: compare.zed <file_a> <file_b>");
+    (_, <b>#outOfBounds</b>) -&gt; {
+        printlnErr("usage: compare.zed &lt;file_a&gt; &lt;file_b&gt;");
         2
     },
-    (a, b) -> match `diff`["-u", a, b] with stderr: #merge, exit: #capture {
-        #spawnErr(e) -> {
+    (a, b) -&gt; <b>match</b> `diff`["-u", a, b] <b>with</b> stderr: <b>#merge</b>, exit: <b>#capture</b> {
+        <b>#spawnErr</b>(e) -&gt; {
             printlnErr("could not launch diff: ${e}");
             127
         },
-        res -> match res.code {
-            0 -> {
+        res -&gt; <b>match</b> res.code {
+            0 -&gt; {
                 println("Files are identical.");
                 0
             },
-            1 -> {
+            1 -&gt; {
                 println("Differences found:\n" ++ res.stdout);
                 1
             },
-            c -> {
+            c -&gt; {
                 printlnErr("diff error (exit ${int_to_dec(c)}):\n" ++ res.stdout);
                 c
             },
         },
     },
-};
-```
+};</code></pre>
 
 ---
 
 ### Example 6: Log Analysis & Aggregation Without `awk`/`sed`/`cut`
 
-Instead of chaining four external processes (`grep | awk | sort | uniq -c | sort -rn | head`), Zed handles structured text directly in compiled native speed with exact types — **and works today in `v0.9.0`**:
+Instead of chaining four external processes (`grep | awk | sort | uniq -c | sort -rn | head`), Zed handles structured text directly at compiled native speed with exact types:
 
 **Bash:**
 ```bash
@@ -507,44 +498,43 @@ awk '{ counts[$4]++ } END { for (k in counts) printf "%s %d\n", k, counts[k] }' 
     | sort -k2,2nr
 ```
 
-**Zed (`#!/usr/bin/env zedi` — pure Zed, runs directly today in `v0.9.0`):**
-```zed
-#!/usr/bin/env zedi
+**Zed (`#!/usr/bin/env zedi` — pure Zed):**
 
-/// Tallies the 4th space-delimited column (HTTP status code) across all log lines.
-count_statuses(log_text: Utf8String) -> Map(Utf8String, int) {
+<pre><code><i>#!/usr/bin/env zedi</i>
+
+<i>/// Tallies the 4th space-delimited column (HTTP status code) across all log lines.</i>
+count_statuses(log_text: <b>Utf8String</b>) -&gt; <b>Map</b>(<b>Utf8String</b>, <b>int</b>) {
     lines = log_text.split("\n");
-    loop i {
-        initial .counts: Map(Utf8String, int) = Map();
-        while i < lines.len;
+    <b>loop</b> i {
+        <b>initial</b> .counts: <b>Map</b>(<b>Utf8String</b>, <b>int</b>) = <b>Map</b>();
+        <b>while</b> i &lt; lines.len;
         cols = lines[i].trim.split(" ");
-        if cols.len >= 4 {
+        <b>if</b> cols.len &gt;= 4 {
             status = cols[3];
-            prev = counts.get(status) else #notFound -> @sentinel 0;
+            prev = counts.get(status) <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0;
             counts' = counts.set(status, prev + 1);
         };
     }.counts
-} test {
-    "10.0.0.1 GET / 200\n10.0.0.2 GET /x 404\n10.0.0.3 GET / 200\n" -> {
-        "200" -> 2,
-        "404" -> 1,
+} <b>test</b> {
+    "10.0.0.1 GET / 200\n10.0.0.2 GET /x 404\n10.0.0.3 GET / 200\n" -&gt; {
+        "200" -&gt; 2,
+        "404" -&gt; 1,
     },
 }
 
-main(m: MainArgs) {
+main(m: <b>MainArgs</b>) {
     sample = "10.0.0.1 GET / 200\n10.0.0.2 GET /x 404\n10.0.0.3 GET / 200\n";
     tally = count_statuses(sample);
     ks = tally.keys;
-    lines = loop i {
-        initial .out: [Utf8String] = [];
-        while i < ks.len;
+    lines = <b>loop</b> i {
+        <b>initial</b> .out: [<b>Utf8String</b>] = [];
+        <b>while</b> i &lt; ks.len;
         k = ks[i];
-        n = tally.get(k) else #notFound -> @sentinel 0;
+        n = tally.get(k) <b>else</b> <b>#notFound</b> -&gt; <b><i>@sentinel</i></b> 0;
         out' = out.push("${k}: ${int_to_dec(n)}");
     }.out;
-    m.stdout <- lines.concat("\n") ++ "\n";
-}
-```
+    m.stdout &lt;- lines.concat("\n") ++ "\n";
+}</code></pre>
 
 In `zedsh`, feeding a real file into `count_statuses` is simply `fs["access.log"] | count_statuses | show` — rendering a clean formatted table directly in your terminal!
 
@@ -565,39 +555,38 @@ done
 ```
 
 **Zed (`zedsh` — pure `rename_jpeg` verified with `zedc test`):**
-```zed
-#!/usr/bin/env zedsh
 
-/// Computes the `.jpg` target path for any `.jpeg` filename.
-rename_jpeg(path: Utf8String) -> Utf8String = if path.byte_len >= 5
-    && path.slice(path.byte_len - 5, path.byte_len) == ".jpeg" {
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+<i>/// Computes the `.jpg` target path for any `.jpeg` filename.</i>
+rename_jpeg(path: <b>Utf8String</b>) -&gt; <b>Utf8String</b> = <b>if</b> path.byte_len &gt;= 5
+    &amp;&amp; path.slice(path.byte_len - 5, path.byte_len) == ".jpeg" {
     path.slice(0, path.byte_len - 5) ++ ".jpg"
-} else { path } test {
-    "holiday photo.jpeg" -> "holiday photo.jpg",
-    "notes.txt" -> "notes.txt",
+} <b>else</b> { path } <b>test</b> {
+    "holiday photo.jpeg" -&gt; "holiday photo.jpg",
+    "notes.txt" -&gt; "notes.txt",
 }
 
-main(m: MainArgs) -> int {
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> {
     files = fs::glob("*.jpeg");
-    loop i {
-        initial .failed = 0;
-        while i < files.len;
+    <b>loop</b> i {
+        <b>initial</b> .failed = 0;
+        <b>while</b> i &lt; files.len;
         src = files[i];
         dst = rename_jpeg(src);
-        match `mv`["--", src, dst] with stderr: m.stderr {
-            #exit(..) -> {
-                printlnErr("failed to rename: ${src} -> ${dst}");
+        <b>match</b> `mv`["--", src, dst] <b>with</b> stderr: m.stderr {
+            <b>#exit</b>(..) -&gt; {
+                printlnErr("failed to rename: ${src} -&gt; ${dst}");
                 failed' = failed + 1;
             },
-            #spawnErr(_) -> {
+            <b>#spawnErr</b>(_) -&gt; {
                 printlnErr("could not spawn mv for: ${src}");
                 failed' = failed + 1;
             },
-            _ -> {},
+            _ -&gt; {},
         };
     }.failed
-}
-```
+}</code></pre>
 
 ---
 
@@ -613,43 +602,42 @@ tail -n +2 services.csv | awk -F, '$2 > 200 { print $1 ": " $2 "ms" }'
 ```
 
 **Zed (`#!/usr/bin/env zedi` — using `text.parse_num` from the standard library):**
-```zed
-#!/usr/bin/env zedi
-import text.parse_num.{parse_uint};
 
-struct ServiceRow { name: Utf8String, latency_ms: int }
+<pre><code><i>#!/usr/bin/env zedi</i>
+<b>import</b> text.parse_num.{parse_uint};
 
-/// Filters CSV rows (`name,latency_ms`) slower than `threshold_ms`.
-slow_services(csv: Utf8String, threshold_ms: int) -> [ServiceRow] {
+<b>struct</b> ServiceRow { name: <b>Utf8String</b>, latency_ms: <b>int</b> }
+
+<i>/// Filters CSV rows (`name,latency_ms`) slower than `threshold_ms`.</i>
+slow_services(csv: <b>Utf8String</b>, threshold_ms: <b>int</b>) -&gt; [ServiceRow] {
     lines = csv.split("\n");
-    loop i {
-        initial .out: [ServiceRow] = [];
-        while i < lines.len;
-        if i > 0 {
+    <b>loop</b> i {
+        <b>initial</b> .out: [ServiceRow] = [];
+        <b>while</b> i &lt; lines.len;
+        <b>if</b> i &gt; 0 {
             cols = lines[i].trim.split(",");
-            if cols.len >= 2 {
-                ms = parse_uint(cols[1].trim) else (#invalidNumber | #overflow) -> @sentinel -1;
-                if ms > threshold_ms {
+            <b>if</b> cols.len &gt;= 2 {
+                ms = parse_uint(cols[1].trim) <b>else</b> (<b>#invalidNumber</b> | <b>#overflow</b>) -&gt; <b><i>@sentinel</i></b> -1;
+                <b>if</b> ms &gt; threshold_ms {
                     out' = out.push(ServiceRow(name: cols[0].trim, latency_ms: ms));
                 };
             };
         };
     }.out
-} test {
-    ("name,latency_ms\nauth,45\nsearch,320\n", 200) -> [ServiceRow(name: "search", latency_ms: 320)],
+} <b>test</b> {
+    ("name,latency_ms\nauth,45\nsearch,320\n", 200) -&gt; [ServiceRow(name: "search", latency_ms: 320)],
 }
 
-main(m: MainArgs) {
+main(m: <b>MainArgs</b>) {
     rows = slow_services("name,latency_ms\nauth,45\nsearch,320\n", 200);
-    lines = loop i {
-        initial .out: [Utf8String] = [];
-        while i < rows.len;
+    lines = <b>loop</b> i {
+        <b>initial</b> .out: [<b>Utf8String</b>] = [];
+        <b>while</b> i &lt; rows.len;
         r = rows[i];
         out' = out.push("${r.name}: ${int_to_dec(r.latency_ms)}ms");
     }.out;
-    m.stdout <- lines.concat("\n") ++ "\n";
-}
-```
+    m.stdout &lt;- lines.concat("\n") ++ "\n";
+}</code></pre>
 
 ---
 
@@ -676,38 +664,37 @@ flock /tmp/gpu0.lock ./bench_gpu --iters 100
 ```
 
 **Zed (`zedsh` — deterministic parallel `&&&` and compiler-checked `@serial` locks):**
-```zed
-#!/usr/bin/env zedsh
 
-main(m: MainArgs) -> int {
-    // Run both read-only searches concurrently in parallel (`&&&`), zero temp files, deterministic order!
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> {
+    <i>// Run both read-only searches concurrently in parallel (`&amp;&amp;&amp;`), zero temp files, deterministic order!</i>
     (src_hits, test_hits) =
-        (@readOnly `rg`["TODO", "src/"] with stderr: #drop, exit: #capture)
-        &&& (@readOnly `rg`["TODO", "tests/"] with stderr: #drop, exit: #capture);
+        (<b><i>@readOnly</i></b> `rg`["TODO", "src/"] <b>with</b> stderr: <b>#drop</b>, exit: <b>#capture</b>)
+        &amp;&amp;&amp; (<b><i>@readOnly</i></b> `rg`["TODO", "tests/"] <b>with</b> stderr: <b>#drop</b>, exit: <b>#capture</b>);
 
-    match (src_hits, test_hits) {
-        (#spawnErr(e), _) -> { printlnErr("rg error: ${e}"); 127 },
-        (_, #spawnErr(e)) -> { printlnErr("rg error: ${e}"); 127 },
-        (a, b) -> {
+    <b>match</b> (src_hits, test_hits) {
+        (<b>#spawnErr</b>(e), _) -&gt; { printlnErr("rg error: ${e}"); 127 },
+        (_, <b>#spawnErr</b>(e)) -&gt; { printlnErr("rg error: ${e}"); 127 },
+        (a, b) -&gt; {
             print(a.stdout);
             print(b.stdout);
-            // Idempotent directory setup + mutually exclusive named GPU lock (no lockfile!)
-            match @idempotent `mkdir`["-p", "out/gpu"] with stderr: m.stderr {
-                #exit(code:, ..) -> code,
-                #spawnErr(_) -> 127,
-                _ -> match @serial(lock: "gpu0") `./bench_gpu`["--iters", "100"] with stderr: m.stderr {
-                    #exit(code:, ..) -> code,
-                    #spawnErr(_) -> 127,
-                    gpu_out -> {
-                        gpu_out => fs["out/gpu/latest.txt"];
+            <i>// Idempotent directory setup + mutually exclusive named GPU lock (no lockfile!)</i>
+            <b>match</b> <b><i>@idempotent</i></b> `mkdir`["-p", "out/gpu"] <b>with</b> stderr: m.stderr {
+                <b>#exit</b>(code:, ..) -&gt; code,
+                <b>#spawnErr</b>(_) -&gt; 127,
+                _ -&gt; <b>match</b> <b><i>@serial</i></b>(lock: "gpu0") `./bench_gpu`["--iters", "100"] <b>with</b> stderr: m.stderr {
+                    <b>#exit</b>(code:, ..) -&gt; code,
+                    <b>#spawnErr</b>(_) -&gt; 127,
+                    gpu_out -&gt; {
+                        gpu_out =&gt; fs["out/gpu/latest.txt"];
                         0
                     },
                 },
             }
         },
     }
-}
-```
+}</code></pre>
 
 ---
 
@@ -725,32 +712,31 @@ set -euo pipefail
 ```
 
 **Zed (`zedsh` — scoped `with cwd:`, `env:`, and physical-unit `timeout: 30s`):**
-```zed
-#!/usr/bin/env zedsh
 
-main(m: MainArgs) -> int {
-    test_env = { ...m.env, "LOG_LEVEL" -> "debug", "API_PORT" -> "8080" };
-    match `./run_smoke_tests.sh` with cwd: "services/api", env: test_env, timeout: 30s {
-        #timeout -> {
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> {
+    test_env = { ...m.env, "LOG_LEVEL" -&gt; "debug", "API_PORT" -&gt; "8080" };
+    <b>match</b> `./run_smoke_tests.sh` <b>with</b> cwd: "services/api", env: test_env, timeout: 30s {
+        <b>#timeout</b> -&gt; {
             printlnErr("smoke tests timed out after 30s");
             124
         },
-        #exit(code:, stderr:, ..) -> {
+        <b>#exit</b>(code:, stderr:, ..) -&gt; {
             printlnErr("smoke tests failed (exit ${int_to_dec(code)}):\n" ++ stderr);
             code
         },
-        #spawnErr(e) -> {
+        <b>#spawnErr</b>(e) -&gt; {
             printlnErr("spawn failed: ${e}");
             127
         },
-        (out, err) -> {
+        (out, err) -&gt; {
             print(out);
             printErr(err);
             0
         },
     }
-}
-```
+}</code></pre>
 
 ---
 
@@ -770,25 +756,24 @@ sha256sum "$tmp"
 ```
 
 **Zed (`zedsh` — exact `Bytes`, zero NUL truncation, zero temp files):**
-```zed
-#!/usr/bin/env zedsh
 
-main(m: MainArgs) -> int = match (fs["payload.bin"] | `gzip`["-c"] with bytes: true, stderr: m.stderr) {
-    #exit(code:, ..) -> {
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> = <b>match</b> (fs["payload.bin"] | `gzip`["-c"] <b>with</b> bytes: <b>true</b>, stderr: m.stderr) {
+    <b>#exit</b>(code:, ..) -&gt; {
         printlnErr("gzip failed (exit ${int_to_dec(code)})");
         code
     },
-    #spawnErr(e) -> {
+    <b>#spawnErr</b>(e) -&gt; {
         printlnErr("could not spawn gzip: ${e}");
         127
     },
-    gz_bytes -> {
+    gz_bytes -&gt; {
         println("Compressed size: ${int_to_dec(gz_bytes.len)} bytes");
-        gz_bytes => fs["payload.bin.gz"];
+        gz_bytes =&gt; fs["payload.bin.gz"];
         0
     },
-};
-```
+};</code></pre>
 
 ---
 
@@ -819,59 +804,59 @@ echo "Release $tag ($sha) verified."
 ```
 
 **Zed (`release_check.zed` — pure validator verified with `zedc test`, runnable with `zedsh`):**
-```zed
-#!/usr/bin/env zedsh
 
-/// Returns `true` iff [s] consists solely of one or more ASCII digits.
-is_digits(s: Utf8String) -> bool = s.byte_len > 0 && loop i {
-    initial .ok = true;
-    while i < s.byte_len && ok;
+<pre><code><i>#!/usr/bin/env zedsh</i>
+
+<i>/// Returns `true` iff [s] consists solely of one or more ASCII digits.</i>
+is_digits(s: <b>Utf8String</b>) -&gt; <b>bool</b> = s.byte_len &gt; 0 &amp;&amp; <b>loop</b> i {
+    <b>initial</b> .ok = <b>true</b>;
+    <b>while</b> i &lt; s.byte_len &amp;&amp; ok;
     b = s.byte_at(i);
-    ok' = b >= 48 && b <= 57;
+    ok' = b &gt;= 48 &amp;&amp; b &lt;= 57;
 }.ok;
 
-/// Validates a `vMAJOR.MINOR.PATCH` release tag (100% pure & unit-tested!).
-is_valid_release_tag(tag: Utf8String) -> bool {
-    if tag.byte_len < 6 || tag.slice(0, 1) != "v" { false } else {
+<i>/// Validates a `vMAJOR.MINOR.PATCH` release tag (100% pure &amp; unit-tested!).</i>
+is_valid_release_tag(tag: <b>Utf8String</b>) -&gt; <b>bool</b> {
+    <b>if</b> tag.byte_len &lt; 6 || tag.slice(0, 1) != "v" { <b>false</b> } <b>else</b> {
         parts = tag.slice(1, tag.byte_len).split(".");
-        parts.len == 3 && is_digits(parts[0]) && is_digits(parts[1]) && is_digits(parts[2])
+        parts.len == 3 &amp;&amp; is_digits(parts[0]) &amp;&amp; is_digits(parts[1]) &amp;&amp; is_digits(parts[2])
     }
-} test {
-    "v0.9.0" -> true,
-    "v1.12.3" -> true,
-    "0.9.0" -> false,
-    "v1.2" -> false,
-    "v1.2.x" -> false,
+} <b>test</b> {
+    "v1.0.0" -&gt; <b>true</b>,
+    "v1.12.3" -&gt; <b>true</b>,
+    "1.0.0" -&gt; <b>false</b>,
+    "v1.2" -&gt; <b>false</b>,
+    "v1.2.x" -&gt; <b>false</b>,
 }
 
-main(m: MainArgs) -> int = match m.args[1] {
-    #outOfBounds -> {
+main(m: <b>MainArgs</b>) -&gt; <b>int</b> = <b>match</b> m.args[1] {
+    <b>#outOfBounds</b> -&gt; {
         printlnErr("usage: release_check.zed vX.Y.Z");
         2
     },
-    tag -> if !is_valid_release_tag(tag) {
+    tag -&gt; <b>if</b> !is_valid_release_tag(tag) {
         printlnErr("invalid semver tag: ${tag}");
         2
-    } else {
+    } <b>else</b> {
         (dirty, sha) =
-            (@readOnly `git`["status", "--porcelain"] with stderr: m.stderr)
-            &&& (@readOnly `git`["rev-parse", "--short", "HEAD"] with stderr: m.stderr);
+            (<b><i>@readOnly</i></b> `git`["status", "--porcelain"] <b>with</b> stderr: m.stderr)
+            &amp;&amp;&amp; (<b><i>@readOnly</i></b> `git`["rev-parse", "--short", "HEAD"] <b>with</b> stderr: m.stderr);
 
-        match (dirty, sha) {
-            (#exit(code:, ..), _) -> { printlnErr("git status failed"); code },
-            (_, #exit(code:, ..)) -> { printlnErr("git rev-parse failed"); code },
-            (#spawnErr(_), _) -> { printlnErr("git not found"); 127 },
-            (_, #spawnErr(_)) -> { printlnErr("git not found"); 127 },
-            (status_txt, raw_sha) -> if status_txt.trim != "" {
+        <b>match</b> (dirty, sha) {
+            (<b>#exit</b>(code:, ..), _) -&gt; { printlnErr("git status failed"); code },
+            (_, <b>#exit</b>(code:, ..)) -&gt; { printlnErr("git rev-parse failed"); code },
+            (<b>#spawnErr</b>(_), _) -&gt; { printlnErr("git not found"); 127 },
+            (_, <b>#spawnErr</b>(_)) -&gt; { printlnErr("git not found"); 127 },
+            (status_txt, raw_sha) -&gt; <b>if</b> status_txt.trim != "" {
                 printlnErr("working tree is dirty:\n" ++ status_txt);
                 1
-            } else {
+            } <b>else</b> {
                 head_sha = raw_sha.trim;
-                match @idempotent `mkdir`["-p", "dist"] with stderr: m.stderr {
-                    #exit(code:, ..) -> code,
-                    #spawnErr(_) -> 127,
-                    _ -> {
-                        "tag=${tag} sha=${head_sha}\n" => fs["dist/release-${tag}.txt"];
+                <b>match</b> <b><i>@idempotent</i></b> `mkdir`["-p", "dist"] <b>with</b> stderr: m.stderr {
+                    <b>#exit</b>(code:, ..) -&gt; code,
+                    <b>#spawnErr</b>(_) -&gt; 127,
+                    _ -&gt; {
+                        "tag=${tag} sha=${head_sha}\n" =&gt; fs["dist/release-${tag}.txt"];
                         println("Release ${tag} (${head_sha}) verified.");
                         0
                     },
@@ -879,14 +864,13 @@ main(m: MainArgs) -> int = match m.args[1] {
             },
         }
     },
-};
-```
+};</code></pre>
 
 Check and test it **before** running a single git or filesystem command:
 ```bash
 zedc check --deny-warnings release_check.zed
 zedc test release_check.zed
-./release_check.zed v0.9.1
+./release_check.zed v1.0.0
 ```
 
 ---
